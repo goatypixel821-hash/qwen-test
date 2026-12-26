@@ -68,3 +68,11 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - Image name: `ghcr.io/goatypixel821-hash/qwen-test-runbox`, tagged with the git commit.
 - The workflow verifies inside the built image: `idf.py --version` shows v6.1.1, ESP32-S3 compiler runs, `qemu-system-xtensa` runs, `ffmpeg` runs. Each version is printed. The job fails if any check fails. Push happens only after those checks pass.
 - GHCR packages start private. After the first successful push, the package must be made public in GitHub package settings.
+
+## 2026-12-26 — Step 2 verify-step fix
+
+- First image build succeeded, but verify failed because ESP-IDF 6.1.1 `xtensa-esp32s3-elf-gcc --version` prints `xtensa-esp-elf-gcc`, not the binary name.
+- Compiler check now requires exit 0, `xtensa-esp` in the version text, and a real compile of a one-line C file.
+- Verify runs all four checks every time, prints PASS/FAIL for each, then fails the job if any failed.
+- Dockerfile installs Espressif's Ubuntu QEMU libraries and, if `qemu-system-xtensa` is missing, runs `python $IDF_PATH/tools/idf_tools.py --non-interactive install qemu-xtensa` (v6.1.1 docs: `python $IDF_PATH/tools/idf_tools.py install qemu-xtensa qemu-riscv32`; only the Xtensa tool is needed for ESP32-S3).
+- GitHub Actions bumped to confirmed current majors: `actions/checkout@v7`, `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7`.

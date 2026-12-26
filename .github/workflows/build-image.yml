@@ -21,20 +21,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
@@ -46,29 +46,82 @@ jobs:
 
       - name: Verify toolchain inside the image
         run: |
-          set -euo pipefail
           IMAGE="${IMAGE_NAME}:${GITHUB_SHA}"
+          FAILED=0
 
-          echo "=== idf.py --version ==="
-          IDF_VER="$(docker run --rm "$IMAGE" idf.py --version)"
+          mark() {
+            local name="$1"
+            local ok="$2"
+            if [ "$ok" -eq 0 ]; then
+              echo "PASS: $name"
+            else
+              echo "FAIL: $name"
+              FAILED=1
+            fi
+          }
+
+          echo "=== 1/4 idf.py --version ==="
+          set +e
+          IDF_VER="$(docker run --rm "$IMAGE" idf.py --version 2>&1)"
+          IDF_RC=$?
+          set -e
           echo "$IDF_VER"
-          echo "$IDF_VER" | grep -q "v6.1.1"
+          if [ "$IDF_RC" -eq 0 ] && echo "$IDF_VER" | grep -q "v6.1.1"; then
+            mark "idf.py shows v6.1.1" 0
+          else
+            mark "idf.py shows v6.1.1" 1
+          fi
 
-          echo "=== ESP32-S3 compiler ==="
-          GCC_VER="$(docker run --rm "$IMAGE" xtensa-esp32s3-elf-gcc --version)"
-          echo "$GCC_VER"
-          echo "$GCC_VER" | grep -qi "xtensa-esp32s3-elf-gcc"
+          echo "=== 2/4 ESP32-S3 compiler ==="
+          set +e
+          GCC_OUT="$(docker run --rm "$IMAGE" bash -lc '
+            set -e
+            VER="$(xtensa-esp32s3-elf-gcc --version)"
+            echo "$VER"
+            echo "$VER" | grep -q "xtensa-esp"
+            TMP="$(mktemp -d)"
+            printf "%s\n" "int main(void) { return 0; }" > "$TMP/hello.c"
+            xtensa-esp32s3-elf-gcc -c "$TMP/hello.c" -o "$TMP/hello.o"
+            test -s "$TMP/hello.o"
+            echo "compiled hello.c to hello.o"
+          ' 2>&1)"
+          GCC_RC=$?
+          set -e
+          echo "$GCC_OUT"
+          if [ "$GCC_RC" -eq 0 ]; then
+            mark "ESP32-S3 compiler compiles a C file" 0
+          else
+            mark "ESP32-S3 compiler compiles a C file" 1
+          fi
 
-          echo "=== qemu-system-xtensa ==="
-          QEMU_VER="$(docker run --rm "$IMAGE" qemu-system-xtensa --version)"
+          echo "=== 3/4 qemu-system-xtensa ==="
+          set +e
+          QEMU_VER="$(docker run --rm "$IMAGE" qemu-system-xtensa --version 2>&1)"
+          QEMU_RC=$?
+          set -e
           echo "$QEMU_VER"
-          echo "$QEMU_VER" | grep -qi "QEMU"
+          if [ "$QEMU_RC" -eq 0 ] && echo "$QEMU_VER" | grep -qi "QEMU"; then
+            mark "qemu-system-xtensa runs" 0
+          else
+            mark "qemu-system-xtensa runs" 1
+          fi
 
-          echo "=== ffmpeg ==="
-          FFMPEG_VER="$(docker run --rm "$IMAGE" ffmpeg -version)"
+          echo "=== 4/4 ffmpeg ==="
+          set +e
+          FFMPEG_VER="$(docker run --rm "$IMAGE" ffmpeg -version 2>&1)"
+          FFMPEG_RC=$?
+          set -e
           echo "$FFMPEG_VER"
-          echo "$FFMPEG_VER" | grep -qi "ffmpeg version"
+          if [ "$FFMPEG_RC" -eq 0 ] && echo "$FFMPEG_VER" | grep -qi "ffmpeg version"; then
+            mark "ffmpeg runs" 0
+          else
+            mark "ffmpeg runs" 1
+          fi
 
+          if [ "$FAILED" -ne 0 ]; then
+            echo "One or more toolchain checks failed."
+            exit 1
+          fi
           echo "All toolchain checks passed."
 
       - name: Push image
