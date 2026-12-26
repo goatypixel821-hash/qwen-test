@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Step 4 diagnostic matrix. Runs inside the run-box image.
-# Writes evidence under /out/{A,B,C,D} and a results table to stdout.
+# Writes evidence under /out/{A,B,C,D,E,F} and a results table to stdout.
 # Exit 0 only if variant C or D produces a PNG that passes pixel checks.
 
 set -u
@@ -13,7 +13,7 @@ TIMEOUT_S=120
 C_PIXELS=0
 D_PIXELS=0
 
-mkdir -p "$OUT"/A "$OUT"/B "$OUT"/C "$OUT"/D
+mkdir -p "$OUT"/A "$OUT"/B "$OUT"/C "$OUT"/D "$OUT"/E "$OUT"/F
 
 pids_of() {
     local pid=$1
@@ -52,6 +52,22 @@ progress_row() {
     fi
     printf '%-28s %-11s %-12s %-10s %-9s %-6s %-5s %s\n' \
         "$label" "$boot" "$app" "$main" "$amain" "$ready" "$png" "$far"
+}
+
+print_sdkconfig_diff() {
+    local dest=$1
+    local hw="/tmp/hello_world/sdkconfig"
+    local qh="$QEMU_HELLO/sdkconfig"
+    echo "=== sdkconfig: qemu-hello vs hello_world (differing lines only) ==="
+    if [ ! -f "$hw" ] || [ ! -f "$qh" ]; then
+        echo "sdkconfig diff skipped (missing $hw or $qh)" | tee "$dest"
+        return 0
+    fi
+    if diff -u "$hw" "$qh" > "$dest"; then
+        echo "(no differences)" | tee "$dest"
+    else
+        cat "$dest"
+    fi
 }
 
 echo "=== A: hello_world via idf.py qemu (no graphics) ==="
@@ -145,6 +161,7 @@ else
     echo "C: skipped, qemu-hello was not built"
     printf '%s\n' "farthest: none" > "$OUT/C/progress.txt"
 fi
+print_sdkconfig_diff "$OUT/C/sdkconfig.diff"
 
 echo "=== D: qemu-hello UNICORE via qemu-shot.sh -display sdl ==="
 rm -rf /tmp/qemu-hello-unicore
@@ -181,6 +198,39 @@ else
     printf '%s\n' "farthest: none" > "$OUT/D/progress.txt"
 fi
 
+echo "=== E: qemu-hello via qemu-shot.sh without -display sdl ==="
+if [ -f "$QEMU_HELLO/build/flash_args" ]; then
+    bash "$SCRIPTS/qemu-shot.sh" --no-graphics --timeout "$TIMEOUT_S" \
+        "$QEMU_HELLO" "$OUT/E/qemu-hello.png" "HELLO READY" \
+        || true
+    if [ -f "$OUT/E/qemu-hello.png.progress.txt" ]; then
+        cp "$OUT/E/qemu-hello.png.progress.txt" "$OUT/E/progress.txt"
+    else
+        python3 "$SCRIPTS/classify-boot.py" "$OUT/E/qemu-hello.png.serial.log" "HELLO READY" \
+            | tee "$OUT/E/progress.txt" || true
+    fi
+else
+    echo "E: skipped, qemu-hello was not built"
+    printf '%s\n' "farthest: none" > "$OUT/E/progress.txt"
+fi
+print_sdkconfig_diff "$OUT/E/sdkconfig.diff"
+
+echo "=== F: hello_world via qemu-shot.sh WITH -display sdl ==="
+if [ -f /tmp/hello_world/build/flash_args ]; then
+    bash "$SCRIPTS/qemu-shot.sh" --timeout "$TIMEOUT_S" \
+        /tmp/hello_world "$OUT/F/hello.png" "Hello world!" \
+        || true
+    if [ -f "$OUT/F/hello.png.progress.txt" ]; then
+        cp "$OUT/F/hello.png.progress.txt" "$OUT/F/progress.txt"
+    else
+        python3 "$SCRIPTS/classify-boot.py" "$OUT/F/hello.png.serial.log" "Hello world!" \
+            | tee "$OUT/F/progress.txt" || true
+    fi
+else
+    echo "F: skipped, hello_world was not built"
+    printf '%s\n' "farthest: none" > "$OUT/F/progress.txt"
+fi
+
 echo
 echo "=== check 7 diagnostic matrix ==="
 printf '%-28s %-11s %-12s %-10s %-9s %-6s %-5s %s\n' \
@@ -189,9 +239,11 @@ progress_row "A hello_world idf.py" "$OUT/A/progress.txt"
 progress_row "B hello_world no-sdl" "$OUT/B/progress.txt"
 progress_row "C qemu-hello sdl" "$OUT/C/progress.txt"
 progress_row "D qemu-hello unicore sdl" "$OUT/D/progress.txt"
+progress_row "E qemu-hello no-sdl" "$OUT/E/progress.txt"
+progress_row "F hello_world sdl" "$OUT/F/progress.txt"
 echo "C pixel checks: $C_PIXELS"
 echo "D pixel checks: $D_PIXELS"
-echo "A and B are diagnostic only; they do not fail this check."
+echo "A, B, E, and F are diagnostic only; they do not fail this check."
 
 if [ "$C_PIXELS" -eq 1 ] || [ "$D_PIXELS" -eq 1 ]; then
     echo "PASS: C or D reached PNG with pixel checks"

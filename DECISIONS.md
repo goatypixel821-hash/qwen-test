@@ -114,7 +114,10 @@ These tags were confirmed to exist on this date. Later image builds must use the
 ## 2026-12-26 — Step 4 diagnostic matrix
 
 - qemu-hello hung in QEMU before `app_main` (serial stopped at `sleep_gpio`). No firmware fix yet.
-- Check 7 is a four-variant matrix (120 s each). Evidence (serial, qemu stdout/stderr, command line, last serial line time) is kept and uploaded.
+- Check 7 is a six-variant matrix (120 s each). Evidence (serial, qemu stdout/stderr, command line, last serial line time) is kept and uploaded.
 - A: ESP-IDF `hello_world` via `idf.py qemu` (no graphics). B: same app via qemu-shot without `-display sdl`. C: qemu-hello with SDL dummy. D: qemu-hello `CONFIG_FREERTOS_UNICORE=y` with SDL dummy.
-- Check 7 PASSES only if C or D reaches a PNG that passes pixel checks. A and B never fail the job.
+- A and B both reach `Hello world!`. C and D both stop before `main_task`. Not launch args, not the second core.
+- E: qemu-hello via qemu-shot without `-display sdl` (firmware without SDL). F: hello_world via qemu-shot WITH `-display sdl` (SDL with known-good firmware).
+- For C and E, print differing lines between qemu-hello's final sdkconfig and hello_world's.
+- Check 7 PASSES only if C or D reaches a PNG that passes pixel checks. A, B, E, and F never fail the job.
 
