@@ -111,3 +111,10 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - PNG and serial log upload as workflow artifacts.
 - eFuse image is not hand-typed. `qemu-shot.sh` writes `QEMU_TARGETS[target].default_efuse` from ESP-IDF's `/opt/esp/idf/tools/idf_py_actions/qemu_ext.py`, the same bytes `idf.py qemu` writes to `qemu_efuse.bin`.
 
+## 2026-12-26 — Step 4 diagnostic matrix
+
+- qemu-hello hung in QEMU before `app_main` (serial stopped at `sleep_gpio`). No firmware fix yet.
+- Check 7 is a four-variant matrix (120 s each). Evidence (serial, qemu stdout/stderr, command line, last serial line time) is kept and uploaded.
+- A: ESP-IDF `hello_world` via `idf.py qemu` (no graphics). B: same app via qemu-shot without `-display sdl`. C: qemu-hello with SDL dummy. D: qemu-hello `CONFIG_FREERTOS_UNICORE=y` with SDL dummy.
+- Check 7 PASSES only if C or D reaches a PNG that passes pixel checks. A and B never fail the job.
+

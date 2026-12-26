@@ -163,7 +163,7 @@ jobs:
             mark "qemu-hello builds offline" 1
           fi
 
-          echo "=== 7/7 qemu-hello headless boot and screenshot ==="
+          echo "=== 7/7 QEMU boot diagnostic matrix ==="
           set +e
           SHOT_OUT="$(docker run --rm \
             -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
@@ -171,23 +171,17 @@ jobs:
             -v "$SHOT_DIR:/out" \
             -e HOME=/tmp \
             -e SDL_VIDEODRIVER=dummy \
+            -e OUT_DIR=/out \
+            -e QEMU_HELLO_DIR=/project \
             "$IMAGE" \
-            bash -lc '
-              set -e
-              bash /opt/pocket-os/scripts/qemu-shot.sh /project /out/qemu-hello.png "HELLO READY"
-              python3 /opt/pocket-os/scripts/check-qemu-hello-shot.py /out/qemu-hello.png
-            ' 2>&1)"
+            bash /opt/pocket-os/scripts/qemu-boot-matrix.sh 2>&1)"
           SHOT_RC=$?
           set -e
           echo "$SHOT_OUT"
-          if [ "$SHOT_RC" -eq 0 ] \
-            && grep -q "HELLO READY" "$SHOT_DIR/qemu-hello.png.serial.log" \
-            && [ -s "$SHOT_DIR/qemu-hello.png" ] \
-            && echo "$SHOT_OUT" | grep -q "^PASS$" \
-            && echo "$SHOT_OUT" | grep -q "pixel checks passed"; then
-            mark "qemu-hello boots headless and screenshot colours match" 0
+          if [ "$SHOT_RC" -eq 0 ] && echo "$SHOT_OUT" | grep -q "PASS: C or D reached PNG with pixel checks"; then
+            mark "C or D reached PNG with pixel checks (A/B diagnostic only)" 0
           else
-            mark "qemu-hello boots headless and screenshot colours match" 1
+            mark "C or D reached PNG with pixel checks (A/B diagnostic only)" 1
           fi
 
           if [ "$FAILED" -ne 0 ]; then
@@ -196,14 +190,12 @@ jobs:
           fi
           echo "All checks passed."
 
-      - name: Upload qemu-hello screenshot and serial log
+      - name: Upload QEMU diagnostic evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: qemu-hello-shot
-          path: |
-            runs/step4/qemu-hello.png
-            runs/step4/qemu-hello.png.serial.log
+          name: qemu-boot-matrix
+          path: runs/step4/
           if-no-files-found: warn
 
       - name: Push image

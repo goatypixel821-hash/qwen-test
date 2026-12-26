@@ -21,6 +21,7 @@ RUN apt-get update \
         unzip \
         xvfb \
         netcat-openbsd \
+        procps \
         libgcrypt20 \
         libglib2.0-0 \
         libpixman-1-0 \

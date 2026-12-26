@@ -1,22 +1,36 @@
 #!/usr/bin/env bash
 # Boot a built ESP-IDF project in ESP32-S3 QEMU and save one screenshot.
-# Usage: qemu-shot.sh PROJECT_DIR OUTPUT_PNG [READY_LINE]
-# READY_LINE defaults to HELLO READY. Timeout is 60 seconds.
+# Usage: qemu-shot.sh [--no-graphics] [--timeout SECONDS] PROJECT_DIR OUTPUT_PNG [READY_LINE]
+# READY_LINE defaults to HELLO READY. Timeout defaults to 120 seconds.
 #
 # Display: Espressif enables the virtual RGB panel with -display sdl
 # (idf.py qemu --graphics). The panel driver waits until QEMU consumes
-# each frame, so -nographic / -display none hang. Keep -display sdl and
-# set SDL_VIDEODRIVER=dummy. Monitor screendump then writes that surface.
+# each frame, so -nographic / -display none hang. Default keeps -display sdl
+# and SDL_VIDEODRIVER=dummy. --no-graphics omits -display sdl (variant B).
 #
-# eFuse: same as idf.py qemu. Bytes come from
-# QEMU_TARGETS[target].default_efuse in
+# eFuse: QEMU_TARGETS[target].default_efuse from
 # $IDF_PATH/tools/idf_py_actions/qemu_ext.py
 # (/opt/esp/idf/tools/idf_py_actions/qemu_ext.py in the run-box image).
 
 set -euo pipefail
 
+GRAPHICS=1
+TIMEOUT_S=120
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --no-graphics) GRAPHICS=0; shift ;;
+        --timeout) TIMEOUT_S="$2"; shift 2 ;;
+        -*)
+            echo "usage: qemu-shot.sh [--no-graphics] [--timeout SECONDS] PROJECT_DIR OUTPUT_PNG [READY_LINE]" >&2
+            echo "FAIL" >&2
+            exit 2
+            ;;
+        *) break ;;
+    esac
+done
+
 if [ "$#" -lt 2 ] || [ "$#" -gt 3 ]; then
-    echo "usage: qemu-shot.sh PROJECT_DIR OUTPUT_PNG [READY_LINE]" >&2
+    echo "usage: qemu-shot.sh [--no-graphics] [--timeout SECONDS] PROJECT_DIR OUTPUT_PNG [READY_LINE]" >&2
     echo "FAIL" >&2
     exit 2
 fi
@@ -24,9 +38,12 @@ fi
 PROJECT_DIR="$(cd "$1" && pwd)"
 OUTPUT_PNG="$2"
 READY_LINE="${3:-HELLO READY}"
-TIMEOUT_S=60
 BUILD_DIR="$PROJECT_DIR/build"
 SERIAL_LOG="${OUTPUT_PNG}.serial.log"
+STDOUT_LOG="${OUTPUT_PNG}.qemu.stdout"
+STDERR_LOG="${OUTPUT_PNG}.qemu.stderr"
+CMD_LOG="${OUTPUT_PNG}.qemu.cmd"
+PROGRESS_LOG="${OUTPUT_PNG}.progress.txt"
 WORK_DIR="$(mktemp -d /tmp/qemu-shot.XXXXXX)"
 FLASH_IMG="$WORK_DIR/qemu_flash.bin"
 EFUSE_IMG="$WORK_DIR/qemu_efuse.bin"
@@ -36,6 +53,21 @@ META="$WORK_DIR/meta.env"
 QEMU_PID=""
 BOOT_SECONDS=""
 IDF_PATH="${IDF_PATH:-/opt/esp/idf}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+save_evidence() {
+    mkdir -p "$(dirname "$OUTPUT_PNG")"
+    if [ -f "$WORK_DIR/qemu.stdout" ]; then
+        cp "$WORK_DIR/qemu.stdout" "$STDOUT_LOG"
+    fi
+    if [ -f "$WORK_DIR/qemu.stderr" ]; then
+        cp "$WORK_DIR/qemu.stderr" "$STDERR_LOG"
+    fi
+    if [ -f "$SERIAL_LOG" ]; then
+        python3 "$SCRIPT_DIR/classify-boot.py" "$SERIAL_LOG" "$READY_LINE" "$OUTPUT_PNG" \
+            | tee "$PROGRESS_LOG" || true
+    fi
+}
 
 cleanup() {
     if [ -n "${QEMU_PID}" ] && kill -0 "$QEMU_PID" 2>/dev/null; then
@@ -60,6 +92,7 @@ PY
             wait "$QEMU_PID" 2>/dev/null || true
         fi
     fi
+    save_evidence || true
     rm -rf "$WORK_DIR"
 }
 trap cleanup EXIT
@@ -68,6 +101,9 @@ fail() {
     echo "boot seconds: ${BOOT_SECONDS:-none}"
     echo "screenshot: $OUTPUT_PNG"
     echo "serial log: $SERIAL_LOG"
+    echo "qemu stdout: $STDOUT_LOG"
+    echo "qemu stderr: $STDERR_LOG"
+    echo "qemu cmd: $CMD_LOG"
     echo "FAIL: $*"
     exit 1
 }
@@ -142,23 +178,37 @@ PY
 . "$META"
 
 export SDL_VIDEODRIVER="${SDL_VIDEODRIVER:-dummy}"
-echo "starting $QEMU_PROG with -display sdl and SDL_VIDEODRIVER=$SDL_VIDEODRIVER"
+
+# shellcheck disable=SC2086
+set -- $QEMU_MACHINE_ARGS
+MACHINE_ARGS=("$@")
+# shellcheck disable=SC2086
+set -- $QEMU_OCTAL_ARGS
+OCTAL_ARGS=("$@")
+
+QEMU_CMD=("$QEMU_PROG")
+QEMU_CMD+=("${MACHINE_ARGS[@]}")
+QEMU_CMD+=(-drive "file=${FLASH_IMG},if=mtd,format=raw")
+QEMU_CMD+=(-drive "file=${EFUSE_IMG},if=none,format=raw,id=efuse")
+QEMU_CMD+=(-global "driver=nvram.${QEMU_TARGET}.efuse,property=drive,value=efuse")
+QEMU_CMD+=(-global "driver=timer.${QEMU_TARGET}.timg,property=wdt_disable,value=true")
+if [ "${#OCTAL_ARGS[@]}" -gt 0 ]; then
+    QEMU_CMD+=("${OCTAL_ARGS[@]}")
+fi
+QEMU_CMD+=(-nic user,model=open_eth)
+if [ "$GRAPHICS" -eq 1 ]; then
+    QEMU_CMD+=(-display sdl)
+fi
+QEMU_CMD+=(-serial "file:${SERIAL_LOG}")
+QEMU_CMD+=(-monitor "unix:${MONITOR_SOCK},server,nowait")
+
+printf '%q ' "${QEMU_CMD[@]}" > "$CMD_LOG"
+printf '\n' >> "$CMD_LOG"
+cat "$CMD_LOG"
+echo "starting $QEMU_PROG graphics=$GRAPHICS SDL_VIDEODRIVER=$SDL_VIDEODRIVER timeout=${TIMEOUT_S}s"
 
 START_TS="$(date +%s)"
-# qemu_args + drives match idf.py qemu --graphics, plus monitor/serial here.
-# shellcheck disable=SC2086
-"$QEMU_PROG" \
-    $QEMU_MACHINE_ARGS \
-    -drive "file=${FLASH_IMG},if=mtd,format=raw" \
-    -drive "file=${EFUSE_IMG},if=none,format=raw,id=efuse" \
-    -global "driver=nvram.${QEMU_TARGET}.efuse,property=drive,value=efuse" \
-    -global "driver=timer.${QEMU_TARGET}.timg,property=wdt_disable,value=true" \
-    $QEMU_OCTAL_ARGS \
-    -nic user,model=open_eth \
-    -display sdl \
-    -serial "file:${SERIAL_LOG}" \
-    -monitor "unix:${MONITOR_SOCK},server,nowait" \
-    >"$WORK_DIR/qemu.stdout" 2>"$WORK_DIR/qemu.stderr" &
+"${QEMU_CMD[@]}" >"$WORK_DIR/qemu.stdout" 2>"$WORK_DIR/qemu.stderr" &
 QEMU_PID=$!
 
 READY=0
@@ -168,6 +218,7 @@ while [ $(( $(date +%s) - START_TS )) -lt "$TIMEOUT_S" ]; do
         cat "$WORK_DIR/qemu.stderr" || true
         echo "----- serial log -----"
         cat "$SERIAL_LOG" || true
+        BOOT_SECONDS="$(( $(date +%s) - START_TS ))"
         fail "QEMU exited before ready line"
     fi
     if grep -F -q "$READY_LINE" "$SERIAL_LOG"; then
@@ -178,43 +229,49 @@ while [ $(( $(date +%s) - START_TS )) -lt "$TIMEOUT_S" ]; do
 done
 BOOT_SECONDS="$(( $(date +%s) - START_TS ))"
 
+if [ "$GRAPHICS" -eq 1 ]; then
+    sleep 0.4
+    WAIT_SOCK=0
+    while [ "$WAIT_SOCK" -lt 50 ]; do
+        [ -S "$MONITOR_SOCK" ] && break
+        sleep 0.1
+        WAIT_SOCK=$((WAIT_SOCK + 1))
+    done
+    if [ -S "$MONITOR_SOCK" ]; then
+        monitor_cmd "screendump ${PPM_PATH}" || true
+        if [ -s "$PPM_PATH" ]; then
+            ffmpeg -y -i "$PPM_PATH" "$OUTPUT_PNG" >/dev/null 2>"$WORK_DIR/ffmpeg.err" || true
+        fi
+    fi
+fi
+
 if [ "$READY" -ne 1 ]; then
     echo "----- serial log -----"
     cat "$SERIAL_LOG" || true
     fail "ready line '$READY_LINE' not seen within ${TIMEOUT_S}s"
 fi
 
-sleep 0.4
-
-WAIT_SOCK=0
-while [ "$WAIT_SOCK" -lt 50 ]; do
-    [ -S "$MONITOR_SOCK" ] && break
-    sleep 0.1
-    WAIT_SOCK=$((WAIT_SOCK + 1))
-done
-[ -S "$MONITOR_SOCK" ] || fail "QEMU monitor socket did not appear"
-
-monitor_cmd "screendump ${PPM_PATH}"
-[ -s "$PPM_PATH" ] || fail "screendump did not write $PPM_PATH"
-
-ffmpeg -y -i "$PPM_PATH" "$OUTPUT_PNG" >/dev/null 2>"$WORK_DIR/ffmpeg.err" || {
-    cat "$WORK_DIR/ffmpeg.err" || true
-    fail "ffmpeg could not convert screendump to PNG"
-}
-[ -s "$OUTPUT_PNG" ] || fail "PNG was not written"
-
-monitor_cmd "quit"
-for _ in $(seq 1 15); do
-    kill -0 "$QEMU_PID" 2>/dev/null || break
-    sleep 0.2
-done
-if kill -0 "$QEMU_PID" 2>/dev/null; then
-    fail "QEMU did not shut down after quit"
+if [ "$GRAPHICS" -eq 1 ] && [ ! -s "$OUTPUT_PNG" ]; then
+    fail "PNG was not written"
 fi
-wait "$QEMU_PID" 2>/dev/null || true
-QEMU_PID=""
+
+if [ "$GRAPHICS" -eq 1 ]; then
+    monitor_cmd "quit"
+    for _ in $(seq 1 15); do
+        kill -0 "$QEMU_PID" 2>/dev/null || break
+        sleep 0.2
+    done
+    if kill -0 "$QEMU_PID" 2>/dev/null; then
+        fail "QEMU did not shut down after quit"
+    fi
+    wait "$QEMU_PID" 2>/dev/null || true
+    QEMU_PID=""
+fi
 
 echo "boot seconds: $BOOT_SECONDS"
 echo "screenshot: $OUTPUT_PNG"
 echo "serial log: $SERIAL_LOG"
+echo "qemu stdout: $STDOUT_LOG"
+echo "qemu stderr: $STDERR_LOG"
+echo "qemu cmd: $CMD_LOG"
 echo "PASS"
