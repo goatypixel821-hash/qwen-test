@@ -47,3 +47,24 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - Vast.ai standard Docker instances cannot run Docker inside themselves, so the run box should start from the GHCR image and run ESP-IDF, QEMU, llama.cpp, and the harness as normal programs.
 - Headless QEMU screenshots need a live display backend or periodic screendump; this is a later test, not Step 1.
 - Dollar and hour caps, SQLite run logs, eyes tool, exam runner, and freeze come in later steps.
+
+## 2026-12-26 — Step 1 approved, Step 2 go-ahead
+
+### Fixes
+
+1. **The real exam does not live in this repo.** It lives outside it, in a separate folder on the owner's PC. `exam/` stays as the never-ship placeholder only.
+2. **`.dockerignore` added.** It excludes `exam/`, `runs/`, `models/`, `workspace/` contents, and other files that must not reach the image.
+
+### Also noted
+
+- **Every run starts from a fresh, empty copy of `workspace/`.** The task runner will handle that later.
+
+### Step 2
+
+- Toolchain image only: `docker/Dockerfile` starts from `espressif/idf` pinned by linux/amd64 digest `sha256:e5b767c64fdfdf427aa14cc7aaa15d24caf2f22c78241c5a3ed18150cfa7f05c`.
+- Adds ffmpeg and headless QEMU packages (`xvfb`, SDL, netcat). Sets `SDL_VIDEODRIVER=dummy`.
+- No llama.cpp / CUDA yet.
+- GitHub Actions workflow `.github/workflows/build-image.yml` builds on push to `main` when `docker/`, `.dockerignore`, or the workflow file changes, and on manual trigger.
+- Image name: `ghcr.io/goatypixel821-hash/qwen-test-runbox`, tagged with the git commit.
+- The workflow verifies inside the built image: `idf.py --version` shows v6.1.1, ESP32-S3 compiler runs, `qemu-system-xtensa` runs, `ffmpeg` runs. Each version is printed. The job fails if any check fails. Push happens only after those checks pass.
+- GHCR packages start private. After the first successful push, the package must be made public in GitHub package settings.

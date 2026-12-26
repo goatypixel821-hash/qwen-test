@@ -1,8 +1,11 @@
-# Hidden exam — never ship to the run box
+# Hidden exam — never ship
 
-This folder holds hidden exam content. It is added later.
+This folder is a **placeholder only**. The real exam does **not** live in this repo.
+
+The real exam lives outside this repo, in a separate folder on the owner's PC.
 
 Rules:
+- Never put real exam content in this repo.
 - Never copy `exam/` onto the run box during a build.
 - Never bake `exam/` into the Docker image.
 - The model can read any file on the run box with bash.

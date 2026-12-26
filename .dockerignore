@@ -1,0 +1,41 @@
+# Keep secrets, run output, model weights, and the model workspace out of the image.
+
+.git
+.github
+.gitignore
+.dockerignore
+
+# Hidden exam placeholder and anything exam-related
+exam/
+exam/**
+
+# Run logs, screenshots, timelapse
+runs/
+runs/**
+
+# Model weights
+models/
+models/**
+**/*.gguf
+**/*.ggml
+
+# Model-writable workspace: never bake a previous run into the image
+workspace/
+workspace/**
+
+# Local firmware build output
+**/build/
+**/sdkconfig
+**/sdkconfig.old
+**/managed_components/
+**/*.elf
+**/*.map
+**/*.o
+qemu_flash.bin
+qemu_efuse.bin
+
+# Python junk
+**/__pycache__/
+**/*.pyc
+.venv/
+venv/
