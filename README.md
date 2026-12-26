@@ -1,0 +1,38 @@
+# Pocket OS harness
+
+This repo is the **referee** for a small-model experiment. A small model (Qwen4 35B A3B) will try to build **Pocket OS**, firmware for a Freenove ESP32-S3 2.8" touch board. The harness builds, tests, watches, logs, and grades that work.
+
+The harness is the measuring stick. It will be frozen with a version number before the first scored run. The small model never edits it.
+
+Current version: see `HARNESS_VERSION` (pre-freeze).
+
+## What lives where
+
+| Path | Role |
+|---|---|
+| `hal/` | Frozen hardware layer: display, touch, serial tap injection, audio, SD card, serial console. Board build and qemu build. The model builds on top of this and may not change it. |
+| `harness/` | Agent loop, task runner, eyes tool, logger, caps, compaction, loop detector. |
+| `docker/` | Run-box image design. Built later with GitHub Actions and pushed to GHCR. |
+| `docs-pack/` | Offline ESP-IDF 6.1.1 and LVGL 9.6.1 docs/headers, board notes, local search. |
+| `fixtures/` | Tiny firmware used only to test the harness. |
+| `workspace/` | The only folder the model may write. Includes `LESSONS.md` and the Pocket OS tree. |
+| `specs/` | Public task list. Added later. |
+| `exam/` | Hidden exam content. **Never shipped to the run box or baked into the image.** |
+| `runs/` | One folder per run: SQLite log, screenshots, timelapse. Git-ignored. |
+| `scripts/` | Image build helpers, timelapse stitcher, freeze helper. |
+| `models/` | Local GGUF / mmproj files. Git-ignored. Never baked into the image. |
+
+## Folder rules
+
+1. The model may write only in `workspace/`. Everything else is read-only during a run.
+2. `hal/` is frozen. The model may call it. The model may not edit it.
+3. `exam/` stays off the run box and out of the image during the build phase. The model can read any file on the run box with bash, so hidden exam files must not be there. The exam runner copies the exam in only after the build phase ends.
+4. Anything else the model must not see follows the same rule: keep it off the run box until the build phase is over.
+5. `runs/` and model weight files stay out of git.
+6. Pin exact commits and image digests. Do not pin floating tags.
+7. `LESSONS.md` is capped at 2,000 words.
+8. A task is done only when its tests pass and the build is green. A “done” claim while tests are red is a failed try.
+
+## Out of scope for this skeleton
+
+No Docker image, no installs, and no harness code yet. Those come in later steps, after a go-ahead.

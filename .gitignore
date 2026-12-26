@@ -1,0 +1,40 @@
+# Run output
+runs/*
+!runs/.gitkeep
+
+# Model files (never commit weights)
+models/*
+!models/.gitkeep
+*.gguf
+*.ggml
+*.bin
+mmproj*.gguf
+
+# Firmware and ESP-IDF build output
+build/
+**/build/
+sdkconfig
+sdkconfig.old
+managed_components/
+dependencies.lock
+.cache/
+*.elf
+*.map
+*.o
+qemu_flash.bin
+qemu_efuse.bin
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Local video stitch output if it lands outside runs/
+*.mp4
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
