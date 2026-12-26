@@ -64,6 +64,10 @@ RUN mkdir -p "$POCKET_OS_COMPONENT_DIR" /tmp/vendor \
     && test -f "$POCKET_OS_COMPONENT_DIR/lvgl/idf_component.yml" \
     && test -f "$POCKET_OS_COMPONENT_DIR/esp_lcd_qemu_rgb/idf_component.yml" \
     && test -f "$POCKET_OS_COMPONENT_DIR/esp_lcd_qemu_rgb/interface/esp_lcd_qemu_rgb.h" \
+    && printf '%s\n' \
+        'lvgl version=9.6.1 commit=a57f5f6880774798fed780267f0c7f7ed28e4973 sha256=60fae160c1b4495e49631d4bfee25f9b76eaf36c1e0a6f377ff838dda75b792e' \
+        'esp_lcd_qemu_rgb version=1.0.2 sha256=1a2b7b04ddebfc13fa605379488553d35b734063bc2f6b15b86ec5b53bbeca93' \
+        > "$POCKET_OS_COMPONENT_DIR/VENDORED.txt" \
     && rm -rf /tmp/vendor
 
 ENV SDL_VIDEODRIVER=dummy
