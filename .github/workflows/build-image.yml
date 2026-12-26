@@ -6,6 +6,7 @@ on:
     paths:
       - "docker/**"
       - "fixtures/**"
+      - "scripts/**"
       - ".dockerignore"
       - ".github/workflows/build-image.yml"
   workflow_dispatch:
@@ -49,6 +50,8 @@ jobs:
         run: |
           IMAGE="${IMAGE_NAME}:${GITHUB_SHA}"
           FAILED=0
+          SHOT_DIR="$GITHUB_WORKSPACE/runs/step4"
+          mkdir -p "$SHOT_DIR"
 
           mark() {
             local name="$1"
@@ -61,7 +64,7 @@ jobs:
             fi
           }
 
-          echo "=== 1/6 idf.py --version ==="
+          echo "=== 1/7 idf.py --version ==="
           set +e
           IDF_VER="$(docker run --rm "$IMAGE" idf.py --version 2>&1)"
           IDF_RC=$?
@@ -73,7 +76,7 @@ jobs:
             mark "idf.py shows v6.1.1" 1
           fi
 
-          echo "=== 2/6 ESP32-S3 compiler ==="
+          echo "=== 2/7 ESP32-S3 compiler ==="
           set +e
           GCC_OUT="$(docker run --rm "$IMAGE" bash -lc '
             set -e
@@ -95,7 +98,7 @@ jobs:
             mark "ESP32-S3 compiler compiles a C file" 1
           fi
 
-          echo "=== 3/6 qemu-system-xtensa ==="
+          echo "=== 3/7 qemu-system-xtensa ==="
           set +e
           QEMU_VER="$(docker run --rm "$IMAGE" qemu-system-xtensa --version 2>&1)"
           QEMU_RC=$?
@@ -107,7 +110,7 @@ jobs:
             mark "qemu-system-xtensa runs" 1
           fi
 
-          echo "=== 4/6 ffmpeg ==="
+          echo "=== 4/7 ffmpeg ==="
           set +e
           FFMPEG_VER="$(docker run --rm "$IMAGE" ffmpeg -version 2>&1)"
           FFMPEG_RC=$?
@@ -119,7 +122,7 @@ jobs:
             mark "ffmpeg runs" 1
           fi
 
-          echo "=== 5/6 vendored LVGL and QEMU panel driver ==="
+          echo "=== 5/7 vendored LVGL and QEMU panel driver ==="
           set +e
           VENDOR_OUT="$(docker run --rm "$IMAGE" bash -lc '
             set -e
@@ -143,7 +146,7 @@ jobs:
             mark "vendored LVGL 9.6.1 and esp_lcd_qemu_rgb 1.0.2" 1
           fi
 
-          echo "=== 6/6 build fixtures/qemu-hello with no network ==="
+          echo "=== 6/7 build fixtures/qemu-hello with no network ==="
           set +e
           BUILD_OUT="$(docker run --rm --network none \
             -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
@@ -160,11 +163,48 @@ jobs:
             mark "qemu-hello builds offline" 1
           fi
 
+          echo "=== 7/7 qemu-hello headless boot and screenshot ==="
+          set +e
+          SHOT_OUT="$(docker run --rm \
+            -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
+            -v "$GITHUB_WORKSPACE/scripts:/opt/pocket-os/scripts:ro" \
+            -v "$SHOT_DIR:/out" \
+            -e HOME=/tmp \
+            -e SDL_VIDEODRIVER=dummy \
+            "$IMAGE" \
+            bash -lc '
+              set -e
+              bash /opt/pocket-os/scripts/qemu-shot.sh /project /out/qemu-hello.png "HELLO READY"
+              python3 /opt/pocket-os/scripts/check-qemu-hello-shot.py /out/qemu-hello.png
+            ' 2>&1)"
+          SHOT_RC=$?
+          set -e
+          echo "$SHOT_OUT"
+          if [ "$SHOT_RC" -eq 0 ] \
+            && grep -q "HELLO READY" "$SHOT_DIR/qemu-hello.png.serial.log" \
+            && [ -s "$SHOT_DIR/qemu-hello.png" ] \
+            && echo "$SHOT_OUT" | grep -q "^PASS$" \
+            && echo "$SHOT_OUT" | grep -q "pixel checks passed"; then
+            mark "qemu-hello boots headless and screenshot colours match" 0
+          else
+            mark "qemu-hello boots headless and screenshot colours match" 1
+          fi
+
           if [ "$FAILED" -ne 0 ]; then
             echo "One or more checks failed."
             exit 1
           fi
           echo "All checks passed."
+
+      - name: Upload qemu-hello screenshot and serial log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: qemu-hello-shot
+          path: |
+            runs/step4/qemu-hello.png
+            runs/step4/qemu-hello.png.serial.log
+          if-no-files-found: warn
 
       - name: Push image
         run: docker push "${IMAGE_NAME}:${GITHUB_SHA}"

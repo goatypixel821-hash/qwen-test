@@ -102,3 +102,12 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - Image sets `IDF_COMPONENT_MANAGER=0` so builds cannot download components. The `--network none` qemu-hello build check stays.
 - Later decision, not done now: the video player and photo thumbnails need a JPEG decoder vendored into the image too. Pick one: LVGL's built-in TJPGD, or `espressif/esp_jpeg`.
 
+## 2026-12-26 — Step 4 go-ahead
+
+- Headless QEMU screenshot foundation: `scripts/qemu-shot.sh` boots a built ESP32-S3 project and saves a PNG.
+- Virtual framebuffer is enabled with `-display sdl`, matching Espressif `idf.py qemu --graphics`. `-nographic` / `-display none` leave the panel driver waiting forever for a frame consumer.
+- Headless run uses `SDL_VIDEODRIVER=dummy` so SDL consumes frames with no real window. Espressif docs do not describe screendump; QEMU monitor `screendump` writes the SDL surface, which exists with the dummy backend.
+- Workflow check 7 boots qemu-hello, requires `HELLO READY` within 60 s, a 240x320 PNG, corner near `#102040`, and box centre near `#E04020`. Swapped colours are reported as the byte-order test.
+- PNG and serial log upload as workflow artifacts.
+- eFuse image is not hand-typed. `qemu-shot.sh` writes `QEMU_TARGETS[target].default_efuse` from ESP-IDF's `/opt/esp/idf/tools/idf_py_actions/qemu_ext.py`, the same bytes `idf.py qemu` writes to `qemu_efuse.bin`.
+
