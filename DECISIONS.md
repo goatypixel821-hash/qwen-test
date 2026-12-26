@@ -76,3 +76,29 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - Verify runs all four checks every time, prints PASS/FAIL for each, then fails the job if any failed.
 - Dockerfile installs Espressif's Ubuntu QEMU libraries and, if `qemu-system-xtensa` is missing, runs `python $IDF_PATH/tools/idf_tools.py --non-interactive install qemu-xtensa` (v6.1.1 docs: `python $IDF_PATH/tools/idf_tools.py install qemu-xtensa qemu-riscv32`; only the Xtensa tool is needed for ESP32-S3).
 - GitHub Actions bumped to confirmed current majors: `actions/checkout@v7`, `docker/setup-buildx-action@v4`, `docker/login-action@v4`, `docker/build-push-action@v7`.
+
+## 2026-12-26 — Step 2 image pushed
+
+- Workflow run: https://github.com/goatypixel821-hash/qwen-test/actions/runs/52012089231
+- Commit: `40a2e79` (`40a2e7936947ea619445abee1cca58e3bf1269c8`)
+- Image tag: `ghcr.io/goatypixel821-hash/qwen-test-runbox:40a2e7936947ea619445abee1cca58e3bf1269c8`
+- Digest: `sha256:c64e67d73dcc6d6ba4dcdebad0844a10a79fcc2a668c1564ce80c2523948df5b`
+- Package is public. All four toolchain checks passed.
+
+## 2026-12-26 — Step 3 go-ahead
+
+- Vendor LVGL 9.6.1 and the QEMU panel driver into the image so firmware builds need no component download.
+- LVGL pin: commit `a57f5f6880774798fed780267f0c7f7ed28e4973`, archive sha256 `60fae160c1b4495e49631d4bfee25f9b76eaf36c1e0a6f377ff838dda75b792e`.
+- QEMU panel pin: `espressif/esp_lcd_qemu_rgb` `1.0.2`, zip sha256 `1a2b7b04ddebfc13fa605379488553d35b734063bc2f6b15b86ec5b53bbeca93`, registry component hash `e8981dd7399504a5ab647ce28a4876f8467c03b759895f50c24f0cb6095faaa0`.
+- Components install to `/opt/pocket-os/components`.
+- `fixtures/qemu-hello/` is the smallest ESP32-S3 LVGL project for the QEMU virtual framebuffer. It draws a label and a coloured box and prints `HELLO READY`.
+- Workflow builds qemu-hello inside the image with `--network none`. QEMU boot and screenshots stay a later step.
+
+## 2026-12-26 — Step 3 review fixes
+
+- `qemu-hello` builds the whole screen first, forces one refresh with `lv_refr_now()`, prints `HELLO READY`, and only then starts the LVGL task.
+- The HAL and Pocket OS must use LVGL's lock, `lv_lock()` / `lv_unlock()`, with `LV_USE_OS` set to FreeRTOS, for any LVGL call outside the LVGL task.
+- Image apt list includes `wget` and `unzip`.
+- Image sets `IDF_COMPONENT_MANAGER=0` so builds cannot download components. The `--network none` qemu-hello build check stays.
+- Later decision, not done now: the video player and photo thumbnails need a JPEG decoder vendored into the image too. Pick one: LVGL's built-in TJPGD, or `espressif/esp_jpeg`.
+

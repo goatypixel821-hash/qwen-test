@@ -8,6 +8,7 @@ LABEL org.opencontainers.image.source="https://github.com/goatypixel821-hash/qwe
 LABEL org.opencontainers.image.description="Pocket OS harness toolchain: ESP-IDF 6.1.1, QEMU, ffmpeg. No model server yet."
 
 # ffmpeg: screenshot conversion and later timelapse.
+# wget/unzip: vendor component archives at image build time.
 # xvfb + SDL dummy: headless QEMU graphics. The virtual panel hangs if nothing
 # consumes frames, so a display backend must exist even with no real window.
 # netcat: later QEMU monitor socket for screendump.
@@ -16,6 +17,8 @@ LABEL org.opencontainers.image.description="Pocket OS harness toolchain: ESP-IDF
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ffmpeg \
+        wget \
+        unzip \
         xvfb \
         netcat-openbsd \
         libgcrypt20 \
@@ -42,4 +45,26 @@ RUN bash -lc ' \
         qemu-system-xtensa --version; \
     fi'
 
+# Vendored UI components. Firmware builds must not download these.
+# LVGL 9.6.1 commit a57f5f6880774798fed780267f0c7f7ed28e4973
+# espressif/esp_lcd_qemu_rgb 1.0.2
+ENV POCKET_OS_COMPONENT_DIR=/opt/pocket-os/components
+RUN mkdir -p "$POCKET_OS_COMPONENT_DIR" /tmp/vendor \
+    && wget -q -O /tmp/vendor/lvgl.tar.gz \
+        "https://github.com/lvgl/lvgl/archive/a57f5f6880774798fed780267f0c7f7ed28e4973.tar.gz" \
+    && echo "60fae160c1b4495e49631d4bfee25f9b76eaf36c1e0a6f377ff838dda75b792e  /tmp/vendor/lvgl.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/vendor/lvgl.tar.gz -C /tmp/vendor \
+    && mv /tmp/vendor/lvgl-a57f5f6880774798fed780267f0c7f7ed28e4973 "$POCKET_OS_COMPONENT_DIR/lvgl" \
+    && wget -q -O /tmp/vendor/esp_lcd_qemu_rgb.zip \
+        "https://components-file.espressif.com/components/espressif/esp_lcd_qemu_rgb/1.0.2/espressif__esp_lcd_qemu_rgb-v1.0.2.zip" \
+    && echo "1a2b7b04ddebfc13fa605379488553d35b734063bc2f6b15b86ec5b53bbeca93  /tmp/vendor/esp_lcd_qemu_rgb.zip" | sha256sum -c - \
+    && mkdir -p "$POCKET_OS_COMPONENT_DIR/esp_lcd_qemu_rgb" \
+    && unzip -q /tmp/vendor/esp_lcd_qemu_rgb.zip -d "$POCKET_OS_COMPONENT_DIR/esp_lcd_qemu_rgb" \
+    && test -f "$POCKET_OS_COMPONENT_DIR/lvgl/lvgl.h" \
+    && test -f "$POCKET_OS_COMPONENT_DIR/lvgl/idf_component.yml" \
+    && test -f "$POCKET_OS_COMPONENT_DIR/esp_lcd_qemu_rgb/idf_component.yml" \
+    && test -f "$POCKET_OS_COMPONENT_DIR/esp_lcd_qemu_rgb/interface/esp_lcd_qemu_rgb.h" \
+    && rm -rf /tmp/vendor
+
 ENV SDL_VIDEODRIVER=dummy
+ENV IDF_COMPONENT_MANAGER=0

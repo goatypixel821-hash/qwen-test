@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "docker/**"
+      - "fixtures/**"
       - ".dockerignore"
       - ".github/workflows/build-image.yml"
   workflow_dispatch:
@@ -60,7 +61,7 @@ jobs:
             fi
           }
 
-          echo "=== 1/4 idf.py --version ==="
+          echo "=== 1/6 idf.py --version ==="
           set +e
           IDF_VER="$(docker run --rm "$IMAGE" idf.py --version 2>&1)"
           IDF_RC=$?
@@ -72,7 +73,7 @@ jobs:
             mark "idf.py shows v6.1.1" 1
           fi
 
-          echo "=== 2/4 ESP32-S3 compiler ==="
+          echo "=== 2/6 ESP32-S3 compiler ==="
           set +e
           GCC_OUT="$(docker run --rm "$IMAGE" bash -lc '
             set -e
@@ -94,7 +95,7 @@ jobs:
             mark "ESP32-S3 compiler compiles a C file" 1
           fi
 
-          echo "=== 3/4 qemu-system-xtensa ==="
+          echo "=== 3/6 qemu-system-xtensa ==="
           set +e
           QEMU_VER="$(docker run --rm "$IMAGE" qemu-system-xtensa --version 2>&1)"
           QEMU_RC=$?
@@ -106,7 +107,7 @@ jobs:
             mark "qemu-system-xtensa runs" 1
           fi
 
-          echo "=== 4/4 ffmpeg ==="
+          echo "=== 4/6 ffmpeg ==="
           set +e
           FFMPEG_VER="$(docker run --rm "$IMAGE" ffmpeg -version 2>&1)"
           FFMPEG_RC=$?
@@ -118,11 +119,48 @@ jobs:
             mark "ffmpeg runs" 1
           fi
 
+          echo "=== 5/6 vendored LVGL and QEMU panel driver ==="
+          set +e
+          VENDOR_OUT="$(docker run --rm "$IMAGE" bash -lc '
+            set -e
+            test -f /opt/pocket-os/components/lvgl/lvgl.h
+            test -f /opt/pocket-os/components/lvgl/idf_component.yml
+            test -f /opt/pocket-os/components/esp_lcd_qemu_rgb/idf_component.yml
+            test -f /opt/pocket-os/components/esp_lcd_qemu_rgb/interface/esp_lcd_qemu_rgb.h
+            grep -q "version: \"1.0.2\"" /opt/pocket-os/components/esp_lcd_qemu_rgb/idf_component.yml
+            echo "vendored components present"
+          ' 2>&1)"
+          VENDOR_RC=$?
+          set -e
+          echo "$VENDOR_OUT"
+          if [ "$VENDOR_RC" -eq 0 ]; then
+            mark "vendored LVGL 9.6.1 and esp_lcd_qemu_rgb 1.0.2" 0
+          else
+            mark "vendored LVGL 9.6.1 and esp_lcd_qemu_rgb 1.0.2" 1
+          fi
+
+          echo "=== 6/6 build fixtures/qemu-hello with no network ==="
+          set +e
+          BUILD_OUT="$(docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
+            -w /project \
+            -e HOME=/tmp \
+            "$IMAGE" \
+            bash -lc 'idf.py set-target esp32s3 && idf.py build' 2>&1)"
+          BUILD_RC=$?
+          set -e
+          echo "$BUILD_OUT"
+          if [ "$BUILD_RC" -eq 0 ] && echo "$BUILD_OUT" | grep -q "Project build complete"; then
+            mark "qemu-hello builds offline" 0
+          else
+            mark "qemu-hello builds offline" 1
+          fi
+
           if [ "$FAILED" -ne 0 ]; then
-            echo "One or more toolchain checks failed."
+            echo "One or more checks failed."
             exit 1
           fi
-          echo "All toolchain checks passed."
+          echo "All checks passed."
 
       - name: Push image
         run: docker push "${IMAGE_NAME}:${GITHUB_SHA}"
