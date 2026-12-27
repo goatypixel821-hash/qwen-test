@@ -31,7 +31,7 @@ CPU_BIN = "/usr/local/bin/llama-server-cpu"
 CUDA_BIN = "/usr/local/bin/llama-server"
 HOST = "127.0.0.1"
 PORT = 18080
-CTX = 256
+CTX = 128
 ALLOWED_MISSING_LIBS = {"libcuda.so.1"}
 
 
@@ -177,7 +177,7 @@ def check_plain_completion(base: str, log: CheckLog) -> None:
             expected_context_tokens=CTX,
         )
         plain_reply = plain.complete(
-            [{"role": "user", "content": "Say hello in one short sentence."}]
+            [{"role": "user", "content": "Hi"}]
         )
     except Exception as exc:
         log.fail(f"plain completion failed: {exc}")
@@ -193,23 +193,24 @@ def check_json_schema_completion(base: str, log: CheckLog) -> None:
     try:
         constrained = LlamaCppClient(
             base,
-            max_tokens=64,
+            max_tokens=80,
             timeout_s=60,
             constrained_output=True,
             expected_context_tokens=CTX,
         )
         constrained_reply = constrained.complete(
-            [
-                {
-                    "role": "user",
-                    "content": 'Reply with one JSON tool call: {"tool":"claim_done","args":{}}',
-                }
-            ]
+            [{"role": "user", "content": "JSON"}]
         )
     except Exception as exc:
         log.fail(f"json_schema completion failed: {exc}")
         return
     print(f"constrained reply: {constrained_reply.text!r}")
+    if constrained_reply.finish_reason == "length":
+        log.fail(
+            "json_schema reply stopped with finish_reason length: "
+            f"{constrained_reply.raw}"
+        )
+        return
     try:
         parsed = parse_tool_call(constrained_reply.text)
     except Exception as exc:
