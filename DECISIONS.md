@@ -176,5 +176,9 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - qemu-hello reads UART0 with `uart_driver_install` and `uart_read_bytes`. `tap X Y` queues a press that stays down for 3 LVGL pointer reads. The test button has no style animation. Firmware still prints `HELLO READY` and also `READY`.
 - Check 9 boots, waits for `READY`, pings, taps the button, waits for `TAPPED`, and retries the after screenshot for up to 2 s until the button pixel changes. Check 7 and the original pixel samples stay unchanged.
 
+## 2026-12-26 — Step 7 passed
+
+- Commit `042d242`: image workflow 9/9 checks passed.
+
 
 
