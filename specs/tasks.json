@@ -1,0 +1,22 @@
+{
+  "tasks": [
+    {
+      "id": "label-hello",
+      "goal": "Change the top label from Pocket OS to Hello. Keep the dark blue background, orange box, and green button.",
+      "tests": ["harness/task_tests/label_hello.py"],
+      "depends_on": []
+    },
+    {
+      "id": "second-button",
+      "goal": "Add a second button that prints TAPPED2 when tapped. Leave the first button at (120, 280). Put the new button at (120, 230).",
+      "tests": ["harness/task_tests/second_button.py"],
+      "depends_on": ["label-hello"]
+    },
+    {
+      "id": "status-serial",
+      "goal": "Make the serial command status answer with one line: OK status.",
+      "tests": ["harness/task_tests/status_serial.py"],
+      "depends_on": ["second-button"]
+    }
+  ]
+}

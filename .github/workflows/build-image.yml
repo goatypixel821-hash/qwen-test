@@ -10,6 +10,8 @@ on:
       - "docs-pack/**"
       - "hal/**"
       - "harness/**"
+      - "specs/**"
+      - "templates/**"
       - ".dockerignore"
       - ".github/workflows/build-image.yml"
   workflow_dispatch:
@@ -67,7 +69,7 @@ jobs:
             fi
           }
 
-          echo "=== 1/9 idf.py --version ==="
+          echo "=== 1/10 idf.py --version ==="
           set +e
           IDF_VER="$(docker run --rm "$IMAGE" idf.py --version 2>&1)"
           IDF_RC=$?
@@ -79,7 +81,7 @@ jobs:
             mark "idf.py shows v6.1.1" 1
           fi
 
-          echo "=== 2/9 ESP32-S3 compiler ==="
+          echo "=== 2/10 ESP32-S3 compiler ==="
           set +e
           GCC_OUT="$(docker run --rm "$IMAGE" bash -lc '
             set -e
@@ -101,7 +103,7 @@ jobs:
             mark "ESP32-S3 compiler compiles a C file" 1
           fi
 
-          echo "=== 3/9 qemu-system-xtensa ==="
+          echo "=== 3/10 qemu-system-xtensa ==="
           set +e
           QEMU_VER="$(docker run --rm "$IMAGE" qemu-system-xtensa --version 2>&1)"
           QEMU_RC=$?
@@ -113,7 +115,7 @@ jobs:
             mark "qemu-system-xtensa runs" 1
           fi
 
-          echo "=== 4/9 ffmpeg ==="
+          echo "=== 4/10 ffmpeg ==="
           set +e
           FFMPEG_VER="$(docker run --rm "$IMAGE" ffmpeg -version 2>&1)"
           FFMPEG_RC=$?
@@ -125,7 +127,7 @@ jobs:
             mark "ffmpeg runs" 1
           fi
 
-          echo "=== 5/9 vendored LVGL and QEMU panel driver ==="
+          echo "=== 5/10 vendored LVGL and QEMU panel driver ==="
           set +e
           VENDOR_OUT="$(docker run --rm "$IMAGE" bash -lc '
             set -e
@@ -149,7 +151,7 @@ jobs:
             mark "vendored LVGL 9.6.1 and esp_lcd_qemu_rgb 1.0.2" 1
           fi
 
-          echo "=== 6/9 build fixtures/qemu-hello with no network ==="
+          echo "=== 6/10 build fixtures/qemu-hello with no network ==="
           set +e
           BUILD_OUT="$(docker run --rm --network none \
             -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
@@ -166,7 +168,7 @@ jobs:
             mark "qemu-hello builds offline" 1
           fi
 
-          echo "=== 7/9 QEMU boot diagnostic matrix ==="
+          echo "=== 7/10 QEMU boot diagnostic matrix ==="
           set +e
           SHOT_OUT="$(docker run --rm \
             -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
@@ -187,7 +189,7 @@ jobs:
             mark "C or D reached PNG with pixel checks (A/B diagnostic only)" 1
           fi
 
-          echo "=== 8/9 offline docs pack ==="
+          echo "=== 8/10 offline docs pack ==="
           set +e
           DOCS_OUT="$(docker run --rm --network none \
             -e HOME=/tmp \
@@ -202,7 +204,7 @@ jobs:
             mark "offline docs pack matches committed manifest and search works" 1
           fi
 
-          echo "=== 9/9 persistent QEMU session ==="
+          echo "=== 9/10 persistent QEMU session ==="
           set +e
           SESSION_DIR="$GITHUB_WORKSPACE/runs/step7"
           mkdir -p "$SESSION_DIR"
@@ -221,6 +223,26 @@ jobs:
             mark "persistent QEMU session ping/tap round trip" 0
           else
             mark "persistent QEMU session ping/tap round trip" 1
+          fi
+
+          echo "=== 10/10 pocket sandbox, cmake write block, network guard ==="
+          set +e
+          STEP8_DIR="$GITHUB_WORKSPACE/runs/step8"
+          mkdir -p "$STEP8_DIR"
+          STEP8_OUT="$(timeout 1200 docker run --rm \
+            -v "$GITHUB_WORKSPACE/scripts:/opt/pocket-os/scripts:ro" \
+            -v "$STEP8_DIR:/out" \
+            -e HOME=/tmp \
+            -e SDL_VIDEODRIVER=dummy \
+            "$IMAGE" \
+            python3 /opt/pocket-os/scripts/check-step8.py /out 2>&1)"
+          STEP8_RC=$?
+          set -e
+          echo "$STEP8_OUT"
+          if [ "$STEP8_RC" -eq 0 ] && echo "$STEP8_OUT" | grep -q "PASS: step 8 pocket sandbox, cmake write block, and network guard"; then
+            mark "pocket sandbox, cmake write block, and network guard" 0
+          else
+            mark "pocket sandbox, cmake write block, and network guard" 1
           fi
 
           if [ "$FAILED" -ne 0 ]; then
@@ -243,6 +265,14 @@ jobs:
         with:
           name: qemu-session
           path: runs/step7/
+          if-no-files-found: warn
+
+      - name: Upload Step 8 check evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: step8-sandbox
+          path: runs/step8/
           if-no-files-found: warn
 
       - name: Push image

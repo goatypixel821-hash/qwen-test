@@ -16,7 +16,8 @@ Current version: see `HARNESS_VERSION` (pre-freeze).
 | `docs-pack/` | Offline ESP-IDF 6.1.1 and LVGL 9.6.1 docs, board notes, local search. Headers stay in the pinned component trees. |
 | `fixtures/` | Tiny firmware used only to test the harness. `qemu-hello` builds against the vendored components. |
 | `workspace/` | The only folder the model may write. Includes `LESSONS.md` and the Pocket OS tree. Every run starts from a fresh, empty copy of this folder. |
-| `specs/` | Public task list. Added later. |
+| `specs/` | Public task list. `specs/tasks.json` holds task id, goal, tests, and dependencies. |
+| `templates/` | Clean starter trees the task runner copies into `workspace/` at the start of each run. |
 | `exam/` | Never-ship **placeholder only**. The real exam lives outside this repo, in a separate folder on the owner's PC. |
 | `runs/` | One folder per run: `run.db`, hashed blobs, screenshots, timelapse. Git-ignored. |
 | `scripts/` | Image build helpers, timelapse stitcher, freeze helper. |
@@ -33,8 +34,8 @@ Current version: see `HARNESS_VERSION` (pre-freeze).
 7. Pin exact commits and image digests. Do not pin floating tags.
 8. `LESSONS.md` is capped at 2,000 words.
 9. A task is done only when its tests pass and the build is green. A "done" claim while tests are red is a failed try.
-10. Every run starts from a fresh, empty copy of `workspace/`. The task runner will do that later.
+10. Every run starts from a fresh copy of `workspace/`, made by the task runner from `templates/`.
 
 ## Image
 
-GitHub Actions builds `docker/Dockerfile` and pushes `ghcr.io/goatypixel821-hash/qwen-test-runbox:<git-commit>`. The image has ESP-IDF 6.1.1, QEMU, ffmpeg, LVGL 9.6.1, `esp_lcd_qemu_rgb` 1.0.2, the frozen offline docs pack at `/opt/pocket-os/docs`, and the harness at `/opt/pocket-os/harness`, including the run logger and persistent QEMU session. Search the pack with `docs-search PATTERN`. Firmware builds must not download components. llama.cpp and CUDA come later. Logger unit tests run in `.github/workflows/test-harness.yml`.
+GitHub Actions builds `docker/Dockerfile` and pushes `ghcr.io/goatypixel821-hash/qwen-test-runbox:<git-commit>`. The image has ESP-IDF 6.1.1, QEMU, ffmpeg, LVGL 9.6.1, `esp_lcd_qemu_rgb` 1.0.2, the frozen offline docs pack at `/opt/pocket-os/docs`, and the harness at `/opt/pocket-os/harness`, including the run logger, persistent QEMU session, task runner, and tool layer. Search the pack with `docs-search PATTERN`. Firmware builds must not download components. Workspace code runs as user `pocket`. llama.cpp and CUDA come later. Logger and task-runner unit tests run in `.github/workflows/test-harness.yml`.

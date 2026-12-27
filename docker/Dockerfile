@@ -24,6 +24,7 @@ RUN apt-get update \
         netcat-openbsd \
         procps \
         ripgrep \
+        curl \
         libgcrypt20 \
         libglib2.0-0 \
         libpixman-1-0 \
@@ -92,15 +93,32 @@ RUN python3 /opt/pocket-os/docs-src/build_docs_pack.py \
     && test -d "$IDF_PATH/examples/wifi/scan" \
     && test -d /opt/pocket-os/components/lvgl/examples
 
+# Unprivileged user for anything that runs workspace code.
+# Harness orchestrator stays root. runs/ and task tests stay root-owned.
+RUN useradd --create-home --shell /bin/bash pocket \
+    && mkdir -p /opt/pocket-os/workspace /opt/pocket-os/runs /home/pocket \
+    && chown root:root /opt/pocket-os/runs /opt/pocket-os \
+    && chmod 755 /opt/pocket-os/runs
+
 # Run logger. Later harness pieces import this from the image.
 # Run folders stay on a mounted runs/ volume and are never baked in.
 COPY harness /opt/pocket-os/harness
+COPY specs /opt/pocket-os/specs
+COPY templates /opt/pocket-os/templates
+COPY hal /opt/pocket-os/hal
 ENV PYTHONPATH=/opt/pocket-os
 RUN test -f /opt/pocket-os/harness/logger.py \
     && test -f /opt/pocket-os/harness/schema.sql \
     && test -f /opt/pocket-os/harness/export_runs.py \
     && test -f /opt/pocket-os/harness/qemu_session.py \
-    && python3 -c "import harness.logger, harness.export_runs, harness.qemu_session"
+    && test -f /opt/pocket-os/harness/task_runner.py \
+    && test -f /opt/pocket-os/harness/tools.py \
+    && test -f /opt/pocket-os/specs/tasks.json \
+    && test -f /opt/pocket-os/templates/qemu-hello/main/main.c \
+    && python3 -c "import harness.logger, harness.export_runs, harness.qemu_session, harness.task_runner, harness.tools, harness.script_model, harness.sandbox" \
+    && chown -R root:root /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal \
+    && chmod -R a-w /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal \
+    && chmod -R a+rX /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal
 
 ENV SDL_VIDEODRIVER=dummy
 ENV IDF_COMPONENT_MANAGER=0

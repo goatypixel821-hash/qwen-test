@@ -180,5 +180,18 @@ These tags were confirmed to exist on this date. Later image builds must use the
 
 - Commit `042d242`: image workflow 9/9 checks passed.
 
+## 2026-12-26 — Step 8 task runner and tool layer
+
+- Public tasks live in `specs/tasks.json`: id, goal, tests, depends_on. Step 8 ships a 3-task qemu-hello practice list. Tests live in `harness/task_tests/`, outside `workspace/`.
+- The model gets `read_file`, `write_file`, `edit`, `list_dir`, `bash`, `docs_search`, `build`, `run_tests`, `look`, `tap`, and `send_serial`. `claim_done` is the only way to finish a task. The runner then runs that task's tests. Pass is `verified_done`. Fail is `failed_try`. `run_tests` never marks a task done.
+- File tools resolve real paths and refuse writes outside `workspace/` and any `hal/` edit. `LESSONS.md` stays capped at 2,000 words.
+- Everything that executes workspace code runs as user `pocket`: `bash`, `build`, `run_tests`, the runner's verification build, and QEMU of workspace firmware. The harness stays root. `runs/` and `harness/task_tests/` are root-owned and not writable by `pocket`.
+- Tool subprocesses get an allow-listed env (`PATH`, `HOME`, IDF vars, and a few harness vars). They never inherit the parent env. A later strong-model API key stays in a root-only 0600 file or the root process env.
+- Timeouts kill the whole process group. After every tool call the runner kills leftover `pocket` processes except the shared look/tap `QemuSession`. Verification and `run_tests` boot their own fresh `QemuSession`.
+- Workspace reset refuses unless the resolved path equals the configured workspace dir exactly, and deletion never follows symlinks.
+- Network: vast.ai instances are unprivileged Docker containers. Create options are env, hostname, and ports only. Default containers lack `CAP_NET_ADMIN` and `CAP_SYS_ADMIN`, so `iptables` owner-match and `unshare --net` do not work there. The runner still tries those two first. The fallback that works in an unprivileged container is a seccomp filter on `pocket` processes that denies `AF_INET` and `AF_INET6` sockets. The harness root process can still reach llama.cpp on localhost. When the network is blocked, workspace QEMU starts with no guest NIC.
+- A script model replays a fixed list of tool calls so Step 9 can be tested without a GPU.
+- Unit tests for path escapes, `hal/` edits, the lessons cap, the done rule, task-list validation, and the script model run in `test-harness.yml`. Tests that need the `pocket` user or `idf.py` run as image check 10.
+
 
 

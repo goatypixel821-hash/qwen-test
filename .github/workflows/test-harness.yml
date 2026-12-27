@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "harness/**"
+      - "specs/**"
       - ".github/workflows/test-harness.yml"
   workflow_dispatch:
 
@@ -23,3 +24,6 @@ jobs:
 
       - name: Run QEMU crash detector unit tests
         run: PYTHONPATH=. python3 -m unittest harness.tests.test_qemu_crash -v
+
+      - name: Run task runner unit tests
+        run: PYTHONPATH=. python3 -m unittest harness.tests.test_task_runner -v

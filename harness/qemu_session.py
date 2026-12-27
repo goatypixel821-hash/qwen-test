@@ -31,11 +31,19 @@ class QemuSession:
         work_dir: str | Path,
         log: Any = None,
         idf_path: str | Path | None = None,
+        run_as: str | None = None,
+        env: dict[str, str] | None = None,
+        enable_nic: bool = True,
     ) -> None:
         self.project_dir = Path(project_dir).resolve()
         self.work_dir = Path(work_dir).resolve()
         self.log = log
-        self.idf_path = Path(idf_path or os.environ.get("IDF_PATH", "/opt/esp/idf"))
+        self.run_as = run_as
+        self.child_env = env
+        self.enable_nic = enable_nic
+        self.pgid: int | None = None
+        env_idf = None if env is None else env.get("IDF_PATH")
+        self.idf_path = Path(idf_path or env_idf or os.environ.get("IDF_PATH", "/opt/esp/idf"))
         self.build_dir = self.project_dir / "build"
         self.flash_img = self.work_dir / "qemu_flash.bin"
         self.efuse_img = self.work_dir / "qemu_efuse.bin"
@@ -63,12 +71,42 @@ class QemuSession:
             self._prepare_images()
             cmd = self._qemu_cmd()
             self.cmd_path.write_text(" ".join(cmd) + "\n", encoding="utf-8")
-            env = os.environ.copy()
+            env = dict(self.child_env) if self.child_env is not None else os.environ.copy()
             env["SDL_VIDEODRIVER"] = env.get("SDL_VIDEODRIVER", "dummy")
             stdout = open(self.stdout_path, "wb")
             stderr = open(self.stderr_path, "wb")
-            self.proc = subprocess.Popen(cmd, stdout=stdout, stderr=stderr, env=env)
+            popen_kwargs: dict[str, Any] = {
+                "stdout": stdout,
+                "stderr": stderr,
+                "env": env,
+            }
+            launch = cmd
+            if self.run_as:
+                import pwd
+
+                info = pwd.getpwnam(self.run_as)
+                launch = [
+                    sys.executable,
+                    "-m",
+                    "harness.pocket_exec",
+                    "--cwd",
+                    str(self.work_dir),
+                    "--drop-user",
+                    "1",
+                    "--seccomp",
+                    "0" if self.enable_nic else "1",
+                    "--uid",
+                    str(info.pw_uid),
+                    "--gid",
+                    str(info.pw_gid),
+                    "--",
+                    *cmd,
+                ]
+                popen_kwargs["start_new_session"] = True
+            self.proc = subprocess.Popen(launch, **popen_kwargs)
             self.qemu_pid = self.proc.pid
+            if self.run_as:
+                self.pgid = self.proc.pid
             self._connect_serial(timeout)
             self._connect_monitor(timeout)
             self._reader_stop.clear()
@@ -187,14 +225,20 @@ class QemuSession:
                     time.sleep(0.1)
                 if self.proc.poll() is None and self.qemu_pid is not None:
                     try:
-                        os.kill(self.qemu_pid, 15)
+                        if self.pgid is not None:
+                            os.killpg(self.pgid, 15)
+                        else:
+                            os.kill(self.qemu_pid, 15)
                     except OSError:
                         pass
                     try:
                         self.proc.wait(timeout=2)
                     except subprocess.TimeoutExpired:
                         try:
-                            os.kill(self.qemu_pid, 9)
+                            if self.pgid is not None:
+                                os.killpg(self.pgid, 9)
+                            else:
+                                os.kill(self.qemu_pid, 9)
                         except OSError:
                             pass
                         self.proc.wait(timeout=2)
@@ -227,19 +271,23 @@ class QemuSession:
         self._qemu_prog = info.qemu_prog
         self._qemu_args = info.qemu_args
         self._octal = bool(get_sdkconfig_value(desc["config_file"], "CONFIG_SPIRAM_MODE_OCT"))
-        subprocess.check_call(
-            [
-                sys.executable,
-                "-m",
-                "esptool",
-                f"--chip={target}",
-                "merge-bin",
-                f"--output={self.flash_img}",
-                f"--pad-to-size={flash_size}",
-                "@flash_args",
-            ],
-            cwd=self.build_dir,
-        )
+        merge_cmd = [
+            sys.executable,
+            "-m",
+            "esptool",
+            f"--chip={target}",
+            "merge-bin",
+            f"--output={self.flash_img}",
+            f"--pad-to-size={flash_size}",
+            "@flash_args",
+        ]
+        merge_kwargs: dict[str, Any] = {"cwd": self.build_dir}
+        if self.child_env is not None:
+            merge_kwargs["env"] = self.child_env
+        if self.run_as:
+            merge_kwargs["user"] = self.run_as
+            merge_kwargs["group"] = self.run_as
+        subprocess.check_call(merge_cmd, **merge_kwargs)
         self.efuse_img.write_bytes(info.default_efuse)
 
     def _qemu_cmd(self) -> list[str]:
@@ -263,7 +311,8 @@ class QemuSession:
             cmd.extend(
                 ["-global", "driver=ssi_psram,property=is_octal,value=true"]
             )
-        cmd.extend(["-nic", "user,model=open_eth"])
+        if self.enable_nic:
+            cmd.extend(["-nic", "user,model=open_eth"])
         cmd.extend(["-display", "sdl"])
         cmd.extend(
             [
