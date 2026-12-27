@@ -224,5 +224,17 @@ These files and commits were checked on this date. Step 10 is not built yet.
 - `mmproj-BF16.gguf`: 902822144 bytes, sha256 `db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e`.
 - CI tiny model `ggml-org/tiny-llamas` revision `99dd1a73db5a37100bd4ae633f4cfce6560e1567`, file `stories260K.gguf`: 1185376 bytes, sha256 `047bf46455a544931cff6fef14d7910154c56afbc23ab1c5e56a72e69912c04b`.
 
+## 2026-12-27 — Step 10 llama.cpp in the run-box image
+
+- llama.cpp tag `v1.2.0` resolves to commit `7b923e60af99239b876f33c192b736623ab573cf`. The CUDA build uses `nvidia/cuda:12.8.1-devel-ubuntu24.04` linux/amd64 digest `sha256:4b9ed5fa8361736996499f64ecebf25d4ec37ff56e4d11323ccde10aa36e0c43`. `CMAKE_CUDA_ARCHITECTURES=86;89;120`. The run box gets the CUDA `llama-server`, a CPU `llama-server` from the same commit, and the CUDA runtime libraries. The host supplies `libcuda.so.1`.
+- Unsloth's Qwen4 docs, last updated 2026-12-08, https://unsloth.ai/docs/models/qwen4, say: "We made the last file of GGUFs the engram." The same page lists the UD-Q4_K_XL engram table as IQ4_NL / 11.52 GB, which matches shard 2 (`Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`, 11520258240 bytes). Point `-m` at part 1. Part 2 must sit in the same folder.
+- The same Unsloth page gives the llama.cpp flags `--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU` so the engram is read from disk on demand. Those flags, plus `--flash-attn on` and `--n-gpu-layers`, are in the llama.cpp `v1.2.0` `tools/server/README.md`. Check 11 runs the CPU `llama-server --help` from this commit and fails if any flag used by `scripts/start-llama-server.sh` is missing.
+- MoE offload is a setting with two modes. Default is `experts`: `--n-gpu-layers all --cpu-moe`, so every layer stays on the GPU and all MoE expert tensors stay in system RAM. This commit's server README documents `--cpu-moe` as "keep all Mixture of Experts (MoE) weights in the CPU". `--n-cpu-moe N` only covers the first N layers, so the default uses `--cpu-moe`. The other mode is `layers`: `--n-gpu-layers auto`. The run's `config_json` records `offload_mode` and the exact `llama_server_flags`. The $10 shakedown compares tokens/s for both modes.
+- Context size is a setting, default 65536, not hard-coded. The harness reads `n_ctx` from llama-server `/props` at startup and uses that as `context_tokens`. If `/props` and the setting disagree, startup is refused.
+- `scripts/start-llama-server.sh` checks `nvidia-smi` driver >= 570 and free disk, and exits with a clear message otherwise. Rent a vast box with driver >= 570 / CUDA >= 12.8 and >= 80 GB disk.
+- Check 11 also runs `ldd` on the CUDA `llama-server`. Every library must resolve except `libcuda.so.1`, which the host driver supplies.
+- `scripts/download-qwen4.sh` resumes partial downloads and checks size plus sha256 after each file. Model weights stay out of git and out of the image.
+- Check 11 starts the CPU server on the tiny `stories260K` model, runs one plain completion and one json_schema tool call, and checks that `pocket` cannot reach the server. GitHub has no GPU, so this check does not load Qwen4.
+
 
 

@@ -33,3 +33,6 @@ jobs:
 
       - name: Run agent loop unit tests
         run: PYTHONPATH=. python3 -m unittest harness.tests.test_agent_loop -v
+
+      - name: Run llama-server helper unit tests
+        run: PYTHONPATH=. python3 -m unittest harness.tests.test_llama_server -v

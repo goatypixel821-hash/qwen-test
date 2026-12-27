@@ -1,11 +1,82 @@
 # Pocket OS run-box toolchain image.
 # Base is espressif/idf v6.1.1, pinned by the linux/amd64 digest in DECISIONS.md.
-# No llama.cpp / CUDA in this step.
+# llama.cpp is built in a CUDA devel stage, then only the servers and runtime
+# libraries are copied into the run box. The host supplies libcuda.so.1.
+
+# CUDA 12.8.1 devel on Ubuntu 24.04, linux/amd64 digest.
+# RTX 50-series cards need CUDA 12.8+ and sm_120.
+FROM nvidia/cuda:12.8.1-devel-ubuntu24.04@sha256:4b9ed5fa8361736996499f64ecebf25d4ec37ff56e4d11323ccde10aa36e0c43 AS llama-build
+
+ARG LLAMA_COMMIT=7b923e60af99239b876f33c192b736623ab573cf
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        cmake \
+        build-essential \
+        wget \
+        libc-bin \
+        git \
+        pkg-config \
+        libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN wget -q -O /tmp/llama.cpp.tar.gz \
+        "https://github.com/ggml-org/llama.cpp/archive/${LLAMA_COMMIT}.tar.gz" \
+    && tar -xzf /tmp/llama.cpp.tar.gz -C /src \
+    && mv "/src/llama.cpp-${LLAMA_COMMIT}" /src/llama.cpp \
+    && rm -f /tmp/llama.cpp.tar.gz
+
+# CUDA server for the vast GPU box. Three architectures: sm_86, sm_89, sm_120.
+RUN cmake -S /src/llama.cpp -B /src/build-cuda \
+        -DGGML_CUDA=ON \
+        -DCMAKE_CUDA_ARCHITECTURES="86;89;120" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DLLAMA_BUILD_TESTS=OFF \
+        -DLLAMA_BUILD_EXAMPLES=OFF \
+    && cmake --build /src/build-cuda --target llama-server -j"$(nproc)" \
+    && test -x /src/build-cuda/bin/llama-server
+
+# CPU server from the same commit. GitHub Check 11 uses this because the
+# runner has no GPU and no NVIDIA driver.
+RUN cmake -S /src/llama.cpp -B /src/build-cpu \
+        -DGGML_CUDA=OFF \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DBUILD_SHARED_LIBS=OFF \
+        -DLLAMA_BUILD_TESTS=OFF \
+        -DLLAMA_BUILD_EXAMPLES=OFF \
+    && cmake --build /src/build-cpu --target llama-server -j"$(nproc)" \
+    && test -x /src/build-cpu/bin/llama-server
+
+# Copy the CUDA runtime libraries the CUDA server needs. Do not copy nvcc,
+# headers, or libcuda.so.1.
+RUN mkdir -p /opt/llama-cuda-libs \
+    && CUDA_LIB="" \
+    && for candidate in /usr/local/cuda/lib64 /usr/local/cuda/targets/x86_64-linux/lib; do \
+         if [ -d "$candidate" ]; then CUDA_LIB="$candidate"; break; fi; \
+       done \
+    && test -n "$CUDA_LIB" \
+    && for pat in libcudart.so libcublas.so libcublasLt.so libnvJitLink.so libnvrtc.so libnvrtc-builtins.so libnvfatbin.so libnvvm.so; do \
+         found=0; \
+         for f in "$CUDA_LIB"/${pat}*; do \
+           if [ -e "$f" ]; then \
+             cp -aL "$f" /opt/llama-cuda-libs/; \
+             found=1; \
+           fi; \
+         done; \
+         if [ "$pat" = "libcudart.so" ] || [ "$pat" = "libcublas.so" ] || [ "$pat" = "libcublasLt.so" ]; then \
+           test "$found" -eq 1; \
+         fi; \
+       done \
+    && ldd /src/build-cuda/bin/llama-server \
+    && ls -l /opt/llama-cuda-libs
 
 FROM espressif/idf@sha256:e5b767c64fdfdf427aa14cc7aaa15d24caf2f22c78241c5a3ed18150cfa7f05c
 
 LABEL org.opencontainers.image.source="https://github.com/goatypixel821-hash/qwen-test"
-LABEL org.opencontainers.image.description="Pocket OS harness toolchain: ESP-IDF 6.1.1, QEMU, ffmpeg. No model server yet."
+LABEL org.opencontainers.image.description="Pocket OS harness toolchain: ESP-IDF 6.1.1, QEMU, ffmpeg, llama.cpp CUDA and CPU servers."
 
 # ffmpeg: screenshot conversion and later timelapse.
 # wget/unzip: vendor component archives at image build time.
@@ -30,6 +101,9 @@ RUN apt-get update \
         libpixman-1-0 \
         libsdl2-2.0-0 \
         libslirp0 \
+        libc-bin \
+        libgomp1 \
+        libcurl4 \
     && rm -rf /var/lib/apt/lists/*
 
 # ESP-IDF v6.1.1 QEMU install command:
@@ -116,12 +190,29 @@ RUN test -f /opt/pocket-os/harness/logger.py \
     && test -f /opt/pocket-os/harness/agent_loop.py \
     && test -f /opt/pocket-os/harness/model.py \
     && test -f /opt/pocket-os/harness/prompt.py \
+    && test -f /opt/pocket-os/harness/llama_server.py \
     && test -f /opt/pocket-os/specs/tasks.json \
     && test -f /opt/pocket-os/templates/qemu-hello/main/main.c \
-    && python3 -c "import harness.logger, harness.export_runs, harness.qemu_session, harness.task_runner, harness.tools, harness.script_model, harness.sandbox, harness.agent_loop, harness.model, harness.prompt" \
+    && python3 -c "import harness.logger, harness.export_runs, harness.qemu_session, harness.task_runner, harness.tools, harness.script_model, harness.sandbox, harness.agent_loop, harness.model, harness.prompt, harness.llama_server" \
     && chown -R root:root /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal \
     && chmod -R a-w /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal \
     && chmod -R a+rX /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal
+
+# llama.cpp servers and CUDA runtime libraries from the pinned v1.2.0 commit.
+COPY --from=llama-build /src/build-cuda/bin/llama-server /usr/local/bin/llama-server
+COPY --from=llama-build /src/build-cpu/bin/llama-server /usr/local/bin/llama-server-cpu
+COPY --from=llama-build /opt/llama-cuda-libs/ /usr/local/lib/
+RUN ldconfig \
+    && test -x /usr/local/bin/llama-server \
+    && test -x /usr/local/bin/llama-server-cpu \
+    && (/usr/local/bin/llama-server-cpu --help >/tmp/llama-server-cpu-help.txt 2>&1 || true) \
+    && grep -q -- "--load-mode" /tmp/llama-server-cpu-help.txt \
+    && grep -q -- "--lazy-mode" /tmp/llama-server-cpu-help.txt \
+    && grep -q -- "--cpu-moe" /tmp/llama-server-cpu-help.txt \
+    && grep -q -- "--n-gpu-layers" /tmp/llama-server-cpu-help.txt \
+    && grep -q -- "--flash-attn" /tmp/llama-server-cpu-help.txt \
+    && grep -q -- "-ot" /tmp/llama-server-cpu-help.txt \
+    && rm -f /tmp/llama-server-cpu-help.txt
 
 ENV SDL_VIDEODRIVER=dummy
 ENV IDF_COMPONENT_MANAGER=0

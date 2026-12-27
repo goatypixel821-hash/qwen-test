@@ -54,6 +54,8 @@ def build_run_config(
     token_count_method: str,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     http_timeout_s: float = DEFAULT_HTTP_TIMEOUT_S,
+    offload_mode: str | None = None,
+    llama_server_flags: list[str] | None = None,
     extra: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     config: dict[str, Any] = {
@@ -70,6 +72,10 @@ def build_run_config(
         "max_tokens": int(max_tokens),
         "http_timeout_s": float(http_timeout_s),
     }
+    if offload_mode is not None:
+        config["offload_mode"] = str(offload_mode)
+    if llama_server_flags is not None:
+        config["llama_server_flags"] = list(llama_server_flags)
     if extra:
         config.update(extra)
     return config
@@ -112,6 +118,14 @@ class AgentLoop:
         self.box_hourly_microdollars = int(row["box_hourly_microdollars"])
         self.context_tokens = int(row["context_tokens"])
         self.escalation_allowed = bool(row["escalation_allowed"])
+        n_ctx = getattr(self.model, "n_ctx", None)
+        if n_ctx is not None:
+            if int(n_ctx) != self.context_tokens:
+                raise RuntimeError(
+                    f"llama-server n_ctx {int(n_ctx)} disagrees with run "
+                    f"context_tokens {self.context_tokens}. Refusing to start."
+                )
+            self.context_tokens = int(n_ctx)
 
     def run(self) -> str:
         try:

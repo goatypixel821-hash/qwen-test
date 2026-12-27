@@ -1,7 +1,4 @@
-"""Model interface, script adapter, and llama.cpp HTTP client.
-
-The llama.cpp client is written here and is not started until a GPU exists.
-"""
+"""Model interface, script adapter, and llama.cpp HTTP client."""
 
 from __future__ import annotations
 
@@ -132,7 +129,10 @@ class LlamaCppClient:
         timeout_s: float = DEFAULT_HTTP_TIMEOUT_S,
         temperature: float = 0.2,
         constrained_output: bool = True,
+        expected_context_tokens: int | None = None,
     ) -> None:
+        from harness.llama_server import LlamaServerError, read_n_ctx, require_context
+
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.max_tokens = max_tokens
@@ -142,6 +142,14 @@ class LlamaCppClient:
         self.token_count_method = "last_prompt_tokens_plus_chars/4"
         self.last_prompt_tokens: int | None = None
         self.last_message_count = 0
+        self.expected_context_tokens = expected_context_tokens
+        try:
+            if expected_context_tokens is None:
+                self.n_ctx = read_n_ctx(self.base_url)
+            else:
+                self.n_ctx = require_context(self.base_url, int(expected_context_tokens))
+        except LlamaServerError as exc:
+            raise ModelError(str(exc)) from exc
 
     def complete(self, messages: list[dict[str, str]]) -> ModelReply:
         payload: dict[str, Any] = {
