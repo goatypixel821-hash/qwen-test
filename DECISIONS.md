@@ -193,5 +193,9 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - A script model replays a fixed list of tool calls so Step 9 can be tested without a GPU.
 - Unit tests for path escapes, `hal/` edits, the lessons cap, the done rule, task-list validation, and the script model run in `test-harness.yml`. Tests that need the `pocket` user or `idf.py` run as image check 10.
 
+## 2026-12-26 — Step 8 passed
+
+- Commit `6595ed3`: image workflow checks all green.
+
 
 
