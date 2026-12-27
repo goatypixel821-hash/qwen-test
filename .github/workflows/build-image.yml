@@ -9,6 +9,7 @@ on:
       - "scripts/**"
       - "docs-pack/**"
       - "hal/**"
+      - "harness/**"
       - ".dockerignore"
       - ".github/workflows/build-image.yml"
   workflow_dispatch:

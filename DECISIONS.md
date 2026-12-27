@@ -148,3 +148,20 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - Review fix: qemu-hello sets the `Pocket OS` label to white with `lv_obj_set_style_text_color(label, lv_color_white(), 0)`. The pixel check still samples only the corner and the box centre.
 - Review fix: self-closing `<ApiLink .../>` is converted first, and the pair rule cannot match an opening tag that ends in `/`, so a later `</ApiLink>` cannot swallow the text in between.
 
+## 2026-12-26 — Step 5 passed
+
+- Workflow run 52038120609, commit `92db896`: 8/8 checks passed, image pushed, docs pack manifest committed.
+- `pack_sha256=8ae50469afa2751ae3f3986a821d43f5e460c96d0e421963e4296c7645e29635`.
+
+## 2026-12-26 — Step 6 run logger
+
+- One SQLite file per run at `runs/<run_id>/run.db`, WAL, commit per event, insert-only event tables. A killed run keeps every committed event.
+- Step timestamps live in insert-only `step_marks`. The exporter computes the six clocks from those marks.
+- Run identity uses `spec_source`, `escalation_allowed`, `web_allowed`, brief/spec hashes, plus llama.cpp commit, quant, mmproj hash, context, temperature, top_p, seed, and `config_json`.
+- Cost is rental time (`box_hourly_microdollars` × wall time) plus API cost from `model_calls`. Builder calls use `role='builder'`. Strong-model calls use `role='strong'`. Both count toward `dollar_cap`.
+- Large outputs, screenshots, and serial logs go to `runs/<run_id>/blobs/<sha256>` after a temp write, fsync, and rename. The DB stores path and hash.
+- Resume opens a new `sessions` row. Events carry `session_id` so monotonic times from two processes are not mixed.
+- `exam_results` is insert-only and stays empty until the exam runner exists.
+- Logger code lives in `harness/` and is copied into the image at `/opt/pocket-os/harness/`. Unit tests run in GitHub Actions, not on this PC.
+
+

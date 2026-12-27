@@ -1,0 +1,22 @@
+name: Test harness
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "harness/**"
+      - ".github/workflows/test-harness.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v7
+
+      - name: Run logger unit tests
+        run: PYTHONPATH=. python3 -m unittest harness.tests.test_logger -v

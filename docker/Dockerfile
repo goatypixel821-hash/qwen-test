@@ -92,5 +92,14 @@ RUN python3 /opt/pocket-os/docs-src/build_docs_pack.py \
     && test -d "$IDF_PATH/examples/wifi/scan" \
     && test -d /opt/pocket-os/components/lvgl/examples
 
+# Run logger. Later harness pieces import this from the image.
+# Run folders stay on a mounted runs/ volume and are never baked in.
+COPY harness /opt/pocket-os/harness
+ENV PYTHONPATH=/opt/pocket-os
+RUN test -f /opt/pocket-os/harness/logger.py \
+    && test -f /opt/pocket-os/harness/schema.sql \
+    && test -f /opt/pocket-os/harness/export_runs.py \
+    && python3 -c "import harness.logger, harness.export_runs"
+
 ENV SDL_VIDEODRIVER=dummy
 ENV IDF_COMPONENT_MANAGER=0
