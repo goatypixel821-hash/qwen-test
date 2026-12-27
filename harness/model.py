@@ -17,8 +17,8 @@ from harness.prompt import TOOL_NAMES, estimate_tokens_chars4, messages_text
 from harness.script_model import ScriptModel
 
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
-DEFAULT_MAX_TOKENS = 512
-DEFAULT_HTTP_TIMEOUT_S = 120.0
+DEFAULT_MAX_TOKENS = 8192
+DEFAULT_HTTP_TIMEOUT_S = 600.0
 
 TOOL_CALL_SCHEMA = {
     "type": "object",
@@ -42,6 +42,7 @@ class ModelReply:
     cost_microdollars: int
     raw: str
     prompt_tokens: int | None = None
+    finish_reason: str | None = None
 
 
 class ModelError(RuntimeError):
@@ -117,6 +118,7 @@ class ScriptModelAdapter:
             cost_microdollars=self.cost_microdollars,
             raw=text,
             prompt_tokens=estimate_tokens_chars4(prompt),
+            finish_reason=str(item.get("finish_reason")) if item and item.get("finish_reason") else "stop",
         )
 
 
@@ -174,6 +176,9 @@ class LlamaCppClient:
         data = json.loads(raw)
         choice = (data.get("choices") or [{}])[0]
         message = choice.get("message") or {}
+        finish_reason = choice.get("finish_reason")
+        if finish_reason is not None:
+            finish_reason = str(finish_reason)
         answer, reasoning = split_reasoning(message)
         usage = data.get("usage") or {}
         prompt_tokens = usage.get("prompt_tokens")
@@ -194,6 +199,7 @@ class LlamaCppClient:
             cost_microdollars=0,
             raw=raw,
             prompt_tokens=prompt_tokens,
+            finish_reason=finish_reason,
         )
 
     def estimate_prompt_tokens(self, messages: list[dict[str, str]]) -> int:

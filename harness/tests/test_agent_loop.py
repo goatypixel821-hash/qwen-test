@@ -157,6 +157,8 @@ class AgentLoopTests(unittest.TestCase):
                 self.assertEqual(config["loop_k"], 3)
                 self.assertEqual(config["compaction_threshold"], 0.70)
                 self.assertEqual(config["feedback_cap"], FEEDBACK_CAP)
+                self.assertEqual(config["max_tokens"], 8192)
+                self.assertEqual(config["http_timeout_s"], 600.0)
                 self.assertFalse(config["constrained_output"])
             finally:
                 runner.close()
@@ -336,6 +338,7 @@ class AgentLoopTests(unittest.TestCase):
                 Path(tmp),
                 script,
                 lambda task_id: (True, "green"),
+                context_tokens=262144,
             )
             try:
                 runner.start()

@@ -6,7 +6,13 @@ import json
 from datetime import datetime, timezone
 from typing import Any
 
-from harness.model import ModelError, ModelReply, parse_tool_call
+from harness.model import (
+    DEFAULT_HTTP_TIMEOUT_S,
+    DEFAULT_MAX_TOKENS,
+    ModelError,
+    ModelReply,
+    parse_tool_call,
+)
 from harness.prompt import (
     LOOP_NUDGE,
     MALFORMED_RETRY,
@@ -26,8 +32,6 @@ COMPACTION_THRESHOLD = 0.70
 FEEDBACK_CAP = 8 * 1024
 FEEDBACK_HEAD = 2 * 1024
 FEEDBACK_TAIL = 6 * 1024
-DEFAULT_MAX_TOKENS = 512
-DEFAULT_HTTP_TIMEOUT_S = 120.0
 
 
 def parse_utc(stamp: str) -> datetime:
@@ -234,14 +238,14 @@ class AgentLoop:
         self, step_id: int, messages: list[dict[str, str]]
     ) -> tuple[ModelReply, dict[str, Any] | None, bool]:
         reply = self._complete(step_id, messages, mark_clocks=True)
-        parsed = self._try_parse(reply.text)
+        parsed = self._parse_reply(reply)
         if parsed is not None:
             return reply, parsed, False
         self.history.append({"role": "assistant", "content": reply.text})
         self.history.append({"role": "user", "content": MALFORMED_RETRY})
         retry_messages = self._prompt_messages(step_id)
         retry = self._complete(step_id, retry_messages, mark_clocks=False)
-        parsed = self._try_parse(retry.text)
+        parsed = self._parse_reply(retry)
         if parsed is not None:
             return retry, parsed, False
         self.history.append({"role": "assistant", "content": retry.text})
@@ -269,6 +273,11 @@ class AgentLoop:
             self.log.mark(step_id, "last_token")
         if reply.reasoning:
             self.log.store_blob(reply.reasoning.encode("utf-8"), "text/plain")
+        if reply.finish_reason == "length":
+            self.log.store_blob(
+                b"reply cut off: finish_reason=length",
+                "text/plain",
+            )
         self.log.model_call(
             step_id,
             role="builder",
@@ -282,6 +291,11 @@ class AgentLoop:
             output=reply.text,
         )
         return reply
+
+    def _parse_reply(self, reply: ModelReply) -> dict[str, Any] | None:
+        if reply.finish_reason == "length":
+            return None
+        return self._try_parse(reply.text)
 
     def _try_parse(self, text: str) -> dict[str, Any] | None:
         try:

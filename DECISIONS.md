@@ -203,10 +203,11 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - Thinking models: the llama.cpp client uses `reasoning_content` when the server sends it, otherwise it strips `<think>...</think>`. Reasoning is stored as a blob. Only the answer is parsed. The client also sends a JSON-schema `response_format` so the server can only emit a valid tool call. The parser and one-retry rule stay as a backstop. `config_json` records whether constrained output was on.
 - Tool results fed back to the model are capped at 8 KiB: head 2 KiB + tail 6 KiB, with a cut marker. The full tool output stays in the log.
 - Token counting for the 70% compaction threshold: the script model uses chars/4. The llama.cpp client uses `prompt_tokens` from the last reply plus a chars/4 estimate for new messages. The first llama.cpp call uses chars/4.
-- Each model call has `max_tokens` and an HTTP timeout. Tool timeouts are clipped to the time left before `hour_cap`.
+- Each model call has `max_tokens` and an HTTP timeout. Default `max_tokens` is 8192 and the HTTP timeout is 600 s, so a thinking model can finish reasoning and still emit one `write_file` of `main.c`. Both values go into `config_json`. A reply that stops with `finish_reason` `length` is treated as malformed: one retry, and the log records that it was cut off. Tool timeouts are clipped to the time left before `hour_cap`.
 - `config_json` also stores the sha256 of the full system prompt, loop-detector N/M/K, the compaction threshold, and the feedback cap.
 - The system prompt names `/opt/pocket-os/docs/INDEX.md` and `docs_search`, and lists the serial contract: `READY`, `ping -> OK pong`, `tap X Y -> OK tap X Y`.
 - The llama.cpp HTTP client is written in this step and is not started until a GPU exists. Script-model unit tests run in `test-harness.yml`.
+- At the $10 shakedown, check that llama.cpp's `json_schema` constraint and Qwen's reasoning work together: thinking is not suppressed, and tool calls stay valid. Run a few steps with the constraint on and off and compare.
 
 
 
