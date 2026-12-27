@@ -169,4 +169,12 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - Image workflow run 52040311448, commit `2cd8a31`: image checks passed.
 - Logger tests in `test-harness.yml` were green.
 
+## 2026-12-26 — Step 7 persistent QEMU session
+
+- `harness/qemu_session.py` boots a built project, keeps QEMU running, and drives serial, tap, and screenshots. Serial and monitor use socket chardevs with `wait=on` so boot output is not lost.
+- `send_serial()` and `tap()` return a byte mark. `wait_for(pattern, since=mark)` matches whole lines only after that mark.
+- qemu-hello reads UART0 with `uart_driver_install` and `uart_read_bytes`. `tap X Y` queues a press that stays down for 3 LVGL pointer reads. The test button has no style animation. Firmware still prints `HELLO READY` and also `READY`.
+- Check 9 boots, waits for `READY`, pings, taps the button, waits for `TAPPED`, and retries the after screenshot for up to 2 s until the button pixel changes. Check 7 and the original pixel samples stay unchanged.
+
+
 

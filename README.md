@@ -37,4 +37,4 @@ Current version: see `HARNESS_VERSION` (pre-freeze).
 
 ## Image
 
-GitHub Actions builds `docker/Dockerfile` and pushes `ghcr.io/goatypixel821-hash/qwen-test-runbox:<git-commit>`. The image has ESP-IDF 6.1.1, QEMU, ffmpeg, LVGL 9.6.1, `esp_lcd_qemu_rgb` 1.0.2, the frozen offline docs pack at `/opt/pocket-os/docs`, and the run logger at `/opt/pocket-os/harness`. Search the pack with `docs-search PATTERN`. Firmware builds must not download components. llama.cpp and CUDA come later. Logger unit tests run in `.github/workflows/test-harness.yml`.
+GitHub Actions builds `docker/Dockerfile` and pushes `ghcr.io/goatypixel821-hash/qwen-test-runbox:<git-commit>`. The image has ESP-IDF 6.1.1, QEMU, ffmpeg, LVGL 9.6.1, `esp_lcd_qemu_rgb` 1.0.2, the frozen offline docs pack at `/opt/pocket-os/docs`, and the harness at `/opt/pocket-os/harness`, including the run logger and persistent QEMU session. Search the pack with `docs-search PATTERN`. Firmware builds must not download components. llama.cpp and CUDA come later. Logger unit tests run in `.github/workflows/test-harness.yml`.

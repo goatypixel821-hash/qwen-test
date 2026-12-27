@@ -99,7 +99,8 @@ ENV PYTHONPATH=/opt/pocket-os
 RUN test -f /opt/pocket-os/harness/logger.py \
     && test -f /opt/pocket-os/harness/schema.sql \
     && test -f /opt/pocket-os/harness/export_runs.py \
-    && python3 -c "import harness.logger, harness.export_runs"
+    && test -f /opt/pocket-os/harness/qemu_session.py \
+    && python3 -c "import harness.logger, harness.export_runs, harness.qemu_session"
 
 ENV SDL_VIDEODRIVER=dummy
 ENV IDF_COMPONENT_MANAGER=0
