@@ -121,3 +121,11 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - For C and E, print differing lines between qemu-hello's final sdkconfig and hello_world's.
 - Check 7 PASSES only if C or D reaches a PNG that passes pixel checks. A, B, E, and F never fail the job.
 
+## 2026-12-26 — qemu-hello MINIMAL_BUILD
+
+- Run 52028101396: qemu-hello hangs after `sleep_gpio: Enable automatic switching...` and before `main_task: Started`, including variant E with no SDL display. hello_world boots with SDL (variant F). The hang is in qemu-hello firmware startup, not the display backend.
+- The sdkconfig diff from that run shows hello_world was built with `MINIMAL_BUILD`, while qemu-hello built every ESP-IDF component (Wi-Fi, PHY, coex, Ethernet, lwIP, USB Serial/JTAG, FATFS, SPIFFS, HTTP, and others). Some of those register startup init functions that can stall in QEMU.
+- `fixtures/qemu-hello/CMakeLists.txt` now sets `idf_build_set_property(MINIMAL_BUILD ON)` after `project.cmake` is included and before `project()`, matching ESP-IDF v6.1.1 `hello_world`. The property must be set before `project()` because that is when the build reads it. It cannot go before the `project.cmake` include: `idf_build_set_property` is defined there.
+- `main/CMakeLists.txt` `REQUIRES` stays `lvgl esp_lcd esp_lcd_qemu_rgb esp_timer`. `main.c` also includes FreeRTOS and `esp_heap_caps.h`; those headers come from common components (`freertos`, `heap`) that every component already requires. `main.c` does not include `esp_log.h`, so `log` is not added.
+- `sdkconfig.defaults` sets `CONFIG_LV_BUILD_EXAMPLES=n` and `CONFIG_LV_BUILD_DEMOS=n` to cut LVGL build time and size only.
+
