@@ -73,29 +73,12 @@ static void pointer_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     }
 }
 
-static void disable_button_motion(lv_obj_t *btn)
-{
-    lv_style_selector_t states[] = {
-        0,
-        LV_STATE_PRESSED,
-        LV_STATE_CHECKED,
-        LV_STATE_PRESSED | LV_STATE_CHECKED,
-        LV_STATE_FOCUSED,
-        LV_STATE_FOCUS_KEY,
-    };
-    for (size_t i = 0; i < sizeof(states) / sizeof(states[0]); i++) {
-        lv_obj_set_style_anim_duration(btn, 0, states[i]);
-        lv_obj_set_style_transition(btn, NULL, states[i]);
-    }
-}
-
 static void button_event_cb(lv_event_t *event)
 {
     if (lv_event_get_code(event) != LV_EVENT_CLICKED) {
         return;
     }
     lv_obj_set_style_bg_color(s_button, lv_color_hex(0x2060E0), 0);
-    lv_obj_set_style_bg_color(s_button, lv_color_hex(0x2060E0), LV_STATE_PRESSED);
     printf("TAPPED\n");
     fflush(stdout);
 }
@@ -217,12 +200,11 @@ void app_main(void)
     lv_obj_set_style_border_width(box, 0, 0);
 
     s_button = lv_button_create(scr);
+    lv_obj_remove_style_all(s_button);
     lv_obj_set_size(s_button, 80, 36);
     lv_obj_align(s_button, LV_ALIGN_TOP_MID, 0, BUTTON_Y - 18);
+    lv_obj_set_style_bg_opa(s_button, LV_OPA_COVER, 0);
     lv_obj_set_style_bg_color(s_button, lv_color_hex(0x20A040), 0);
-    lv_obj_set_style_bg_color(s_button, lv_color_hex(0x20A040), LV_STATE_PRESSED);
-    lv_obj_set_style_border_width(s_button, 0, 0);
-    disable_button_motion(s_button);
     lv_obj_add_event_cb(s_button, button_event_cb, LV_EVENT_CLICKED, NULL);
 
     lv_indev_t *indev = lv_indev_create();

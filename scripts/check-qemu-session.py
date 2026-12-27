@@ -136,13 +136,16 @@ def main() -> None:
         check_base_pixels(after_png, "after")
         print("PASS: qemu session ping/tap round trip")
     except QemuSessionError as exc:
+        crash_src = work_dir / "crash.txt"
+        if crash_src.is_file():
+            print(crash_src.read_text(encoding="utf-8"))
         fail(str(exc))
     finally:
         session.stop()
         serial_src = work_dir / "serial.log"
         if serial_src.is_file():
             (out_dir / "serial.log").write_bytes(serial_src.read_bytes())
-        for name in ("qemu.stdout", "qemu.stderr", "qemu.cmd"):
+        for name in ("qemu.stdout", "qemu.stderr", "qemu.cmd", "crash.txt"):
             src = work_dir / name
             if src.is_file():
                 (out_dir / name).write_bytes(src.read_bytes())

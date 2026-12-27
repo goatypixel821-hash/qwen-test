@@ -20,3 +20,6 @@ jobs:
 
       - name: Run logger unit tests
         run: PYTHONPATH=. python3 -m unittest harness.tests.test_logger -v
+
+      - name: Run QEMU crash detector unit tests
+        run: PYTHONPATH=. python3 -m unittest harness.tests.test_qemu_crash -v

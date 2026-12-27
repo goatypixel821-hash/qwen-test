@@ -90,6 +90,7 @@ class QemuSession:
         try:
             while time.monotonic() < deadline:
                 self._raise_if_dead()
+                self._raise_if_crashed()
                 text = self.read_serial_since(since)
                 for line in _iter_complete_lines(text):
                     if matcher(line):
@@ -101,6 +102,7 @@ class QemuSession:
                         )
                         return line
                 time.sleep(0.05)
+            self._raise_if_crashed()
             raise QemuSessionError(
                 f"timeout waiting for line {pattern!r} after {timeout}s"
             )
@@ -318,6 +320,32 @@ class QemuSession:
         if self.proc is not None and self.proc.poll() is not None:
             raise QemuSessionError(f"QEMU exited with code {self.proc.returncode}")
 
+    def _raise_if_crashed(self) -> None:
+        text = self.read_serial_since(0)
+        if not serial_has_crash(text):
+            return
+        report = decode_crash_backtrace(text, self._elf_path())
+        crash_path = self.work_dir / "crash.txt"
+        crash_path.write_text(report, encoding="utf-8")
+        raise QemuSessionError("firmware crashed\n" + report)
+
+    def _elf_path(self) -> Path | None:
+        desc_path = self.build_dir / "project_description.json"
+        if desc_path.is_file():
+            desc = json.loads(desc_path.read_text(encoding="utf-8"))
+            app_elf = desc.get("app_elf")
+            if app_elf:
+                path = self.build_dir / app_elf
+                if path.is_file():
+                    return path
+            project_name = desc.get("project_name")
+            if project_name:
+                path = self.build_dir / f"{project_name}.elf"
+                if path.is_file():
+                    return path
+        matches = sorted(self.build_dir.glob("*.elf"))
+        return matches[0] if matches else None
+
     def _close_sockets(self) -> None:
         for sock in (self.serial_sock, self.monitor_sock):
             if sock is not None:
@@ -375,3 +403,53 @@ def _iter_complete_lines(text: str):
     parts = text.split("\n")
     for raw in parts[:-1]:
         yield raw[:-1] if raw.endswith("\r") else raw
+
+
+def serial_has_crash(text: str) -> bool:
+    for raw in text.splitlines():
+        line = raw[:-1] if raw.endswith("\r") else raw
+        if "Guru Meditation" in line or "Rebooting..." in line:
+            return True
+    return False
+
+
+def parse_backtrace_pcs(text: str) -> list[str]:
+    for raw in text.splitlines():
+        line = raw[:-1] if raw.endswith("\r") else raw
+        if "Backtrace:" not in line:
+            continue
+        payload = line.split("Backtrace:", 1)[1]
+        pcs = []
+        for token in payload.split():
+            if ":" not in token:
+                continue
+            pc = token.split(":", 1)[0]
+            if pc.startswith("0x"):
+                pcs.append(pc)
+        return pcs
+    return []
+
+
+def decode_crash_backtrace(text: str, elf_path: Path | None) -> str:
+    pcs = parse_backtrace_pcs(text)
+    lines = ["firmware crashed", f"pc_count={len(pcs)}", "pcs: " + " ".join(pcs)]
+    if not pcs:
+        lines.append("no Backtrace line found")
+        return "\n".join(lines) + "\n"
+    if elf_path is None or not elf_path.is_file():
+        lines.append("ELF missing; raw PC list only")
+        return "\n".join(lines) + "\n"
+    cmd = [
+        "xtensa-esp32s3-elf-addr2line",
+        "-pfiaC",
+        "-e",
+        str(elf_path),
+        *pcs,
+    ]
+    try:
+        decoded = subprocess.check_output(cmd, stderr=subprocess.STDOUT, text=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        lines.append(f"addr2line failed: {exc}")
+        return "\n".join(lines) + "\n"
+    lines.append(decoded.rstrip())
+    return "\n".join(lines) + "\n"
