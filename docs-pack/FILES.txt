@@ -1,0 +1,171 @@
+# Packed docs sources. Paths are relative to the pinned trees:
+#   idf  -> $IDF_PATH/docs/en/
+#   lvgl -> /opt/pocket-os/components/lvgl/docs/src/
+# Lines starting with # are comments. Blank lines are ignored.
+# The image build fails if any listed source file is missing.
+
+# ESP-IDF v6.1.1
+idf api-reference/peripherals/lcd/index.rst
+idf api-reference/peripherals/lcd/spi_lcd.rst
+idf api-reference/peripherals/lcd/rgb_lcd.rst
+idf api-reference/system/esp_timer.rst
+idf api-reference/system/freertos.rst
+idf api-reference/system/freertos_idf.rst
+idf api-reference/system/freertos_additions.rst
+idf api-reference/peripherals/i2s.rst
+idf api-reference/storage/fatfs.rst
+idf api-reference/storage/sdmmc.rst
+idf api-reference/storage/vfs.rst
+idf api-reference/storage/partition.rst
+idf api-reference/peripherals/sdmmc_host.rst
+idf api-reference/peripherals/sdspi_host.rst
+idf api-reference/network/esp_wifi.rst
+idf api-guides/wifi-driver/overview.rst
+idf api-guides/wifi-driver/station-scenarios.rst
+idf api-reference/system/mem_alloc.rst
+idf api-reference/system/heap_debug.rst
+idf api-reference/system/log.rst
+idf api-guides/build-system.rst
+idf api-guides/kconfig/index.rst
+idf api-guides/kconfig/component-configuration-guide.rst
+idf api-guides/kconfig/configuration_structure.rst
+idf api-guides/kconfig/project-configuration-guide.rst
+idf api-guides/tools/qemu.rst
+idf api-guides/partition-tables.rst
+idf api-reference/peripherals/gpio.rst
+idf api-reference/peripherals/spi_master.rst
+idf api-reference/peripherals/i2c.rst
+
+# LVGL 9.6.1 getting started
+lvgl getting_started/index.mdx
+lvgl getting_started/learn_the_basics.mdx
+lvgl getting_started/porting.mdx
+lvgl getting_started/examples.mdx
+lvgl getting_started/whats_next.mdx
+
+# LVGL common widget features
+lvgl common-widget-features/index.mdx
+lvgl common-widget-features/api.mdx
+lvgl common-widget-features/basics.mdx
+lvgl common-widget-features/coordinates.mdx
+lvgl common-widget-features/events.mdx
+lvgl common-widget-features/flags.mdx
+lvgl common-widget-features/layers.mdx
+lvgl common-widget-features/obj_property.mdx
+lvgl common-widget-features/parts_and_states.mdx
+lvgl common-widget-features/screens.mdx
+lvgl common-widget-features/scrolling.mdx
+lvgl common-widget-features/tree.mdx
+lvgl common-widget-features/layouts/index.mdx
+lvgl common-widget-features/layouts/overview.mdx
+lvgl common-widget-features/layouts/flex.mdx
+lvgl common-widget-features/layouts/grid.mdx
+lvgl common-widget-features/styles/index.mdx
+lvgl common-widget-features/styles/overview.mdx
+lvgl common-widget-features/styles/local_styles.mdx
+lvgl common-widget-features/styles/style-properties.mdx
+lvgl common-widget-features/styles/style_sheets.mdx
+lvgl common-widget-features/styles/themes.mdx
+lvgl common-widget-features/styles/transitions.mdx
+
+# LVGL display, input, fonts, color, images, fs, timers, animations
+lvgl main-modules/index.mdx
+lvgl main-modules/color.mdx
+lvgl main-modules/fs.mdx
+lvgl main-modules/timer.mdx
+lvgl main-modules/animation.mdx
+lvgl main-modules/display/index.mdx
+lvgl main-modules/display/overview.mdx
+lvgl main-modules/display/setup.mdx
+lvgl main-modules/display/refreshing.mdx
+lvgl main-modules/display/color_format.mdx
+lvgl main-modules/display/resolution.mdx
+lvgl main-modules/display/rotation.mdx
+lvgl main-modules/display/screen_layers.mdx
+lvgl main-modules/display/display_events.mdx
+lvgl main-modules/display/redraw_area.mdx
+lvgl main-modules/display/tiling.mdx
+lvgl main-modules/display/inactivity.mdx
+lvgl main-modules/display/extending_combining.mdx
+lvgl main-modules/indev/index.mdx
+lvgl main-modules/indev/overview.mdx
+lvgl main-modules/indev/pointer.mdx
+lvgl main-modules/indev/button.mdx
+lvgl main-modules/indev/keypad.mdx
+lvgl main-modules/indev/encoder.mdx
+lvgl main-modules/indev/gestures.mdx
+lvgl main-modules/indev/groups.mdx
+lvgl main-modules/indev/gridnav.mdx
+lvgl main-modules/fonts/index.mdx
+lvgl main-modules/fonts/overview.mdx
+lvgl main-modules/fonts/built_in_fonts.mdx
+lvgl main-modules/images/index.mdx
+lvgl main-modules/images/overview.mdx
+lvgl main-modules/images/adding_images.mdx
+lvgl main-modules/images/using_images.mdx
+lvgl main-modules/images/sources.mdx
+lvgl main-modules/images/color_formats.mdx
+lvgl main-modules/images/caching.mdx
+lvgl main-modules/images/decoders.mdx
+lvgl libs/image_support/index.mdx
+lvgl libs/image_support/tjpgd.mdx
+lvgl libs/image_support/bmp.mdx
+lvgl libs/image_support/lodepng.mdx
+lvgl libs/image_support/libpng.mdx
+lvgl libs/image_support/libjpeg_turbo.mdx
+lvgl libs/fs_support/index.mdx
+lvgl libs/fs_support/fs.mdx
+
+# LVGL 2D widgets (3D texture left out)
+lvgl widgets/index.mdx
+lvgl widgets/animimg.mdx
+lvgl widgets/arc.mdx
+lvgl widgets/arclabel.mdx
+lvgl widgets/bar.mdx
+lvgl widgets/base_widget.mdx
+lvgl widgets/button.mdx
+lvgl widgets/buttonmatrix.mdx
+lvgl widgets/calendar.mdx
+lvgl widgets/canvas.mdx
+lvgl widgets/chart.mdx
+lvgl widgets/checkbox.mdx
+lvgl widgets/dropdown.mdx
+lvgl widgets/gif.mdx
+lvgl widgets/image.mdx
+lvgl widgets/imagebutton.mdx
+lvgl widgets/ime_pinyin.mdx
+lvgl widgets/keyboard.mdx
+lvgl widgets/label.mdx
+lvgl widgets/led.mdx
+lvgl widgets/line.mdx
+lvgl widgets/list.mdx
+lvgl widgets/lottie.mdx
+lvgl widgets/menu.mdx
+lvgl widgets/msgbox.mdx
+lvgl widgets/roller.mdx
+lvgl widgets/scale.mdx
+lvgl widgets/slider.mdx
+lvgl widgets/spangroup.mdx
+lvgl widgets/spinbox.mdx
+lvgl widgets/spinner.mdx
+lvgl widgets/switch.mdx
+lvgl widgets/table.mdx
+lvgl widgets/tabview.mdx
+lvgl widgets/textarea.mdx
+lvgl widgets/tileview.mdx
+lvgl widgets/win.mdx
+
+# LVGL ESP-IDF integration, config, debug log
+lvgl integration/index.mdx
+lvgl integration/overview.mdx
+lvgl integration/configuration.mdx
+lvgl integration/building/index.mdx
+lvgl integration/building/cmake.mdx
+lvgl integration/rtos/index.mdx
+lvgl integration/rtos/freertos.mdx
+lvgl integration/chip_vendors/espressif/index.mdx
+lvgl integration/chip_vendors/espressif/overview.mdx
+lvgl integration/chip_vendors/espressif/add_lvgl_to_esp32_idf_project.mdx
+lvgl integration/chip_vendors/espressif/tips_and_tricks.mdx
+lvgl debugging/index.mdx
+lvgl debugging/log.mdx

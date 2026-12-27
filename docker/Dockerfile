@@ -12,6 +12,7 @@ LABEL org.opencontainers.image.description="Pocket OS harness toolchain: ESP-IDF
 # xvfb + SDL dummy: headless QEMU graphics. The virtual panel hangs if nothing
 # consumes frames, so a display backend must exist even with no real window.
 # netcat: later QEMU monitor socket for screendump.
+# ripgrep: offline docs-pack search.
 # QEMU Ubuntu libs from ESP-IDF v6.1.1 docs:
 #   libgcrypt20 libglib2.0-0 libpixman-1-0 libsdl2-2.0-0 libslirp0
 RUN apt-get update \
@@ -22,6 +23,7 @@ RUN apt-get update \
         xvfb \
         netcat-openbsd \
         procps \
+        ripgrep \
         libgcrypt20 \
         libglib2.0-0 \
         libpixman-1-0 \
@@ -70,6 +72,25 @@ RUN mkdir -p "$POCKET_OS_COMPONENT_DIR" /tmp/vendor \
         'esp_lcd_qemu_rgb version=1.0.2 sha256=1a2b7b04ddebfc13fa605379488553d35b734063bc2f6b15b86ec5b53bbeca93' \
         > "$POCKET_OS_COMPONENT_DIR/VENDORED.txt" \
     && rm -rf /tmp/vendor
+
+# Frozen offline docs pack. Sources come from the pinned trees already in
+# this image. Example folders stay in place; the pack only records their paths.
+ENV POCKET_OS_DOCS=/opt/pocket-os/docs
+COPY docs-pack /opt/pocket-os/docs-src
+COPY hal/README.md /opt/pocket-os/hal-README.md
+RUN python3 /opt/pocket-os/docs-src/build_docs_pack.py \
+    && cp /opt/pocket-os/docs-src/docs-search /usr/local/bin/docs-search \
+    && chmod 755 /usr/local/bin/docs-search \
+        /opt/pocket-os/docs-src/docs-search \
+        /opt/pocket-os/docs-src/check_docs_pack.sh \
+        /opt/pocket-os/docs-src/build_docs_pack.py \
+    && test -f /opt/pocket-os/docs/INDEX.md \
+    && test -f /opt/pocket-os/docs/PINNED.txt \
+    && test -d "$IDF_PATH/examples/peripherals/lcd" \
+    && test -d "$IDF_PATH/examples/peripherals/i2s" \
+    && test -d "$IDF_PATH/examples/storage" \
+    && test -d "$IDF_PATH/examples/wifi/scan" \
+    && test -d /opt/pocket-os/components/lvgl/examples
 
 ENV SDL_VIDEODRIVER=dummy
 ENV IDF_COMPONENT_MANAGER=0

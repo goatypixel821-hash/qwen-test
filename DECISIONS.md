@@ -129,3 +129,22 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - `main/CMakeLists.txt` `REQUIRES` stays `lvgl esp_lcd esp_lcd_qemu_rgb esp_timer`. `main.c` also includes FreeRTOS and `esp_heap_caps.h`; those headers come from common components (`freertos`, `heap`) that every component already requires. `main.c` does not include `esp_log.h`, so `log` is not added.
 - `sdkconfig.defaults` sets `CONFIG_LV_BUILD_EXAMPLES=n` and `CONFIG_LV_BUILD_DEMOS=n` to cut LVGL build time and size only.
 
+## 2026-12-26 — Step 4 passed
+
+- Workflow run 52031243848: qemu-hello boots in QEMU with `MINIMAL_BUILD`, and the screenshot passes the pixel checks.
+
+## 2026-12-26 — Step 5 docs pack
+
+- Frozen offline docs live at `/opt/pocket-os/docs`: `INDEX.md`, `PINNED.txt`, selected ESP-IDF `.rst` pages, selected LVGL pages converted from `.mdx` to `.md`, and board READMEs.
+- Sources are the pinned trees already in the image: ESP-IDF v6.1.1 commit `051e4c4eb20346e043cdd47bc388fde75ff8af63`, LVGL 9.6.1 commit `a57f5f6880774798fed780267f0c7f7ed28e4973`, `esp_lcd_qemu_rgb` 1.0.2, and `hal/README.md`.
+- Extra topics added at approval: LVGL images (`lv_image`), image decoders including TJPGD, file system (`lv_fs`), timers, animations; ESP-IDF `api-guides/partition-tables.rst` and the `esp_partition` API page.
+- `INDEX.md` points at example folders already in the image. The image build checks those folders exist and does not copy them.
+- `.mdx` to `.md` conversion is deterministic: stable file order, no timestamps, LF line endings.
+- Drift check is not circular. The expected hash list is `docs-pack/MANIFEST.sha256`. The image copies that committed file in. Check 8 compares the built pack against the committed list. A changed doc fails the build. `PINNED.txt` records `pack_sha256`, the sha256 of the sorted manifest.
+- This PC cannot build the image, so the first workflow run prints the expected manifest. Check 8 fails with `manifest missing or mismatched, here is the expected file` until that printed list is committed.
+- Search is ripgrep plus `docs-search`. Check 8 runs with `--network none`. Workflow path filters include `docs-pack/**` and `hal/**`.
+- Review fix: `build_docs_pack.py` checks every `FILES.txt` entry, every example dir, the qemu RGB README, and the HAL README first, prints every missing path plus a listing of the nearest existing parent folder, then fails.
+- Review fix: `convert_mdx` leaves inline code spans and indented fenced blocks untouched, and a self-test at image build checks `lv_obj_create`, `#include <lvgl.h>`, `<stdint.h>`, and that `<ApiLink` is gone.
+- Review fix: qemu-hello sets the `Pocket OS` label to white with `lv_obj_set_style_text_color(label, lv_color_white(), 0)`. The pixel check still samples only the corner and the box centre.
+- Review fix: self-closing `<ApiLink .../>` is converted first, and the pair rule cannot match an opening tag that ends in `/`, so a later `</ApiLink>` cannot swallow the text in between.
+

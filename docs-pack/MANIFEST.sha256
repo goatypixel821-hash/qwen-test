@@ -1,0 +1,4 @@
+# Placeholder. This PC cannot build the image, so the real hash list is
+# generated on the first workflow run and printed in the log.
+# Paste that printed file back here, one line per packed output file:
+#   <sha256>  <path relative to /opt/pocket-os/docs>

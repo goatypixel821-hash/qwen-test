@@ -84,6 +84,7 @@ void app_main(void)
 
     lv_obj_t *label = lv_label_create(scr);
     lv_label_set_text(label, "Pocket OS");
+    lv_obj_set_style_text_color(label, lv_color_white(), 0);
     lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 24);
 
     lv_obj_t *box = lv_obj_create(scr);

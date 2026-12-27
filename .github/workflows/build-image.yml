@@ -7,6 +7,8 @@ on:
       - "docker/**"
       - "fixtures/**"
       - "scripts/**"
+      - "docs-pack/**"
+      - "hal/**"
       - ".dockerignore"
       - ".github/workflows/build-image.yml"
   workflow_dispatch:
@@ -64,7 +66,7 @@ jobs:
             fi
           }
 
-          echo "=== 1/7 idf.py --version ==="
+          echo "=== 1/8 idf.py --version ==="
           set +e
           IDF_VER="$(docker run --rm "$IMAGE" idf.py --version 2>&1)"
           IDF_RC=$?
@@ -76,7 +78,7 @@ jobs:
             mark "idf.py shows v6.1.1" 1
           fi
 
-          echo "=== 2/7 ESP32-S3 compiler ==="
+          echo "=== 2/8 ESP32-S3 compiler ==="
           set +e
           GCC_OUT="$(docker run --rm "$IMAGE" bash -lc '
             set -e
@@ -98,7 +100,7 @@ jobs:
             mark "ESP32-S3 compiler compiles a C file" 1
           fi
 
-          echo "=== 3/7 qemu-system-xtensa ==="
+          echo "=== 3/8 qemu-system-xtensa ==="
           set +e
           QEMU_VER="$(docker run --rm "$IMAGE" qemu-system-xtensa --version 2>&1)"
           QEMU_RC=$?
@@ -110,7 +112,7 @@ jobs:
             mark "qemu-system-xtensa runs" 1
           fi
 
-          echo "=== 4/7 ffmpeg ==="
+          echo "=== 4/8 ffmpeg ==="
           set +e
           FFMPEG_VER="$(docker run --rm "$IMAGE" ffmpeg -version 2>&1)"
           FFMPEG_RC=$?
@@ -122,7 +124,7 @@ jobs:
             mark "ffmpeg runs" 1
           fi
 
-          echo "=== 5/7 vendored LVGL and QEMU panel driver ==="
+          echo "=== 5/8 vendored LVGL and QEMU panel driver ==="
           set +e
           VENDOR_OUT="$(docker run --rm "$IMAGE" bash -lc '
             set -e
@@ -146,7 +148,7 @@ jobs:
             mark "vendored LVGL 9.6.1 and esp_lcd_qemu_rgb 1.0.2" 1
           fi
 
-          echo "=== 6/7 build fixtures/qemu-hello with no network ==="
+          echo "=== 6/8 build fixtures/qemu-hello with no network ==="
           set +e
           BUILD_OUT="$(docker run --rm --network none \
             -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
@@ -163,7 +165,7 @@ jobs:
             mark "qemu-hello builds offline" 1
           fi
 
-          echo "=== 7/7 QEMU boot diagnostic matrix ==="
+          echo "=== 7/8 QEMU boot diagnostic matrix ==="
           set +e
           SHOT_OUT="$(docker run --rm \
             -v "$GITHUB_WORKSPACE/fixtures/qemu-hello:/project" \
@@ -182,6 +184,21 @@ jobs:
             mark "C or D reached PNG with pixel checks (A/B diagnostic only)" 0
           else
             mark "C or D reached PNG with pixel checks (A/B diagnostic only)" 1
+          fi
+
+          echo "=== 8/8 offline docs pack ==="
+          set +e
+          DOCS_OUT="$(docker run --rm --network none \
+            -e HOME=/tmp \
+            "$IMAGE" \
+            bash /opt/pocket-os/docs-src/check_docs_pack.sh 2>&1)"
+          DOCS_RC=$?
+          set -e
+          echo "$DOCS_OUT"
+          if [ "$DOCS_RC" -eq 0 ] && echo "$DOCS_OUT" | grep -q "docs pack check passed"; then
+            mark "offline docs pack matches committed manifest and search works" 0
+          else
+            mark "offline docs pack matches committed manifest and search works" 1
           fi
 
           if [ "$FAILED" -ne 0 ]; then
