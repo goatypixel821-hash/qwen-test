@@ -63,6 +63,8 @@ class QemuSession:
         self._reader_stop = threading.Event()
         self._log_step_id: int | None = None
         self._started = False
+        self._stdout_file = None
+        self._stderr_file = None
 
     def start(self, timeout: float = 30.0) -> None:
         started = time.monotonic()
@@ -73,8 +75,12 @@ class QemuSession:
             self.cmd_path.write_text(" ".join(cmd) + "\n", encoding="utf-8")
             env = dict(self.child_env) if self.child_env is not None else os.environ.copy()
             env["SDL_VIDEODRIVER"] = env.get("SDL_VIDEODRIVER", "dummy")
-            stdout = open(self.stdout_path, "wb")
-            stderr = open(self.stderr_path, "wb")
+            if self.run_as:
+                env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
+            self._stdout_file = open(self.stdout_path, "wb")
+            self._stderr_file = open(self.stderr_path, "wb")
+            stdout = self._stdout_file
+            stderr = self._stderr_file
             popen_kwargs: dict[str, Any] = {
                 "stdout": stdout,
                 "stderr": stderr,
@@ -103,6 +109,7 @@ class QemuSession:
                     *cmd,
                 ]
                 popen_kwargs["start_new_session"] = True
+                self._chown_work_dir_to_run_as()
             self.proc = subprocess.Popen(launch, **popen_kwargs)
             self.qemu_pid = self.proc.pid
             if self.run_as:
@@ -331,10 +338,14 @@ class QemuSession:
         return cmd
 
     def _connect_serial(self, timeout: float) -> None:
-        self.serial_sock = _connect_unix(self.serial_sock_path, timeout, self.proc)
+        self.serial_sock = _connect_unix(
+            self.serial_sock_path, timeout, self.proc, self._dead_error
+        )
 
     def _connect_monitor(self, timeout: float) -> None:
-        self.monitor_sock = _connect_unix(self.monitor_sock_path, timeout, self.proc)
+        self.monitor_sock = _connect_unix(
+            self.monitor_sock_path, timeout, self.proc, self._dead_error
+        )
         self.monitor_sock.settimeout(5.0)
 
     def _read_serial_loop(self) -> None:
@@ -365,9 +376,38 @@ class QemuSession:
         except OSError:
             pass
 
+    def _chown_work_dir_to_run_as(self) -> None:
+        import pwd
+
+        if not self.run_as:
+            return
+        info = pwd.getpwnam(self.run_as)
+        os.chown(self.work_dir, info.pw_uid, info.pw_gid, follow_symlinks=False)
+        for child in self.work_dir.iterdir():
+            os.chown(child, info.pw_uid, info.pw_gid, follow_symlinks=False)
+
+    def _stderr_tail(self, lines: int = 40) -> str:
+        if self._stderr_file is not None:
+            try:
+                self._stderr_file.flush()
+            except OSError:
+                pass
+        try:
+            text = self.stderr_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return ""
+        tail = text.splitlines()[-lines:]
+        return "\n".join(tail)
+
+    def _dead_error(self, message: str) -> QemuSessionError:
+        tail = self._stderr_tail()
+        if tail:
+            return QemuSessionError(f"{message}\n{tail}")
+        return QemuSessionError(message)
+
     def _raise_if_dead(self) -> None:
         if self.proc is not None and self.proc.poll() is not None:
-            raise QemuSessionError(f"QEMU exited with code {self.proc.returncode}")
+            raise self._dead_error(f"QEMU exited with code {self.proc.returncode}")
 
     def _raise_if_crashed(self) -> None:
         text = self.read_serial_since(0)
@@ -422,13 +462,19 @@ class QemuSession:
 
 
 def _connect_unix(
-    path: Path, timeout: float, proc: subprocess.Popen[bytes] | None
+    path: Path,
+    timeout: float,
+    proc: subprocess.Popen[bytes] | None,
+    dead_error=None,
 ) -> socket.socket:
     deadline = time.monotonic() + timeout
     last_error: Exception | None = None
     while time.monotonic() < deadline:
         if proc is not None and proc.poll() is not None:
-            raise QemuSessionError(f"QEMU exited before {path.name} was ready")
+            message = f"QEMU exited before {path.name} was ready"
+            if dead_error is not None:
+                raise dead_error(message)
+            raise QemuSessionError(message)
         if path.exists():
             sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:

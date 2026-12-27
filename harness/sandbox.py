@@ -74,8 +74,7 @@ def allowlisted_env(*, home: str | None = None, extra: dict[str, str] | None = N
     env["IDF_COMPONENT_MANAGER"] = "0"
     env["SDL_VIDEODRIVER"] = env.get("SDL_VIDEODRIVER", "dummy")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
-    if "PYTHONPATH" not in env:
-        env["PYTHONPATH"] = "/opt/pocket-os"
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
     if extra:
         for key, value in extra.items():
             if _looks_secret(key):
