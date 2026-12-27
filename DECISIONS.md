@@ -164,4 +164,9 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - `exam_results` is insert-only and stays empty until the exam runner exists.
 - Logger code lives in `harness/` and is copied into the image at `/opt/pocket-os/harness/`. Unit tests run in GitHub Actions, not on this PC.
 
+## 2026-12-26 — Step 6 passed
+
+- Image workflow run 52040311448, commit `2cd8a31`: image checks passed.
+- Logger tests in `test-harness.yml` were green.
+
 
