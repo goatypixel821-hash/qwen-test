@@ -53,6 +53,8 @@ jobs:
           file: docker/Dockerfile
           load: true
           tags: ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           labels: |
             org.opencontainers.image.source=https://github.com/goatypixel821-hash/qwen-test
             org.opencontainers.image.revision=${{ github.sha }}

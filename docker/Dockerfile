@@ -31,13 +31,19 @@ RUN wget -q -O /tmp/llama.cpp.tar.gz \
 # CUDA server for the vast GPU box. Three architectures: sm_86, sm_89, sm_120.
 RUN cmake -S /src/llama.cpp -B /src/build-cuda \
         -DGGML_CUDA=ON \
+        -DGGML_CUDA_NCCL=OFF \
         -DCMAKE_CUDA_ARCHITECTURES="86;89;120" \
         -DCMAKE_BUILD_TYPE=Release \
         -DBUILD_SHARED_LIBS=OFF \
         -DLLAMA_BUILD_TESTS=OFF \
         -DLLAMA_BUILD_EXAMPLES=OFF \
     && cmake --build /src/build-cuda --target llama-server -j"$(nproc)" \
-    && test -x /src/build-cuda/bin/llama-server
+    && test -x /src/build-cuda/bin/llama-server \
+    && ldd /src/build-cuda/bin/llama-server | tee /tmp/cuda-llama-ldd.txt \
+    && if grep 'not found' /tmp/cuda-llama-ldd.txt | grep -v 'libcuda.so.1'; then \
+         echo "CUDA llama-server has unresolved libraries other than libcuda.so.1"; \
+         exit 1; \
+       fi
 
 # CPU server from the same commit. GitHub Check 11 uses this because the
 # runner has no GPU and no NVIDIA driver.
