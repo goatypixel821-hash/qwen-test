@@ -209,5 +209,20 @@ These tags were confirmed to exist on this date. Later image builds must use the
 - The llama.cpp HTTP client is written in this step and is not started until a GPU exists. Script-model unit tests run in `test-harness.yml`.
 - At the $10 shakedown, check that llama.cpp's `json_schema` constraint and Qwen's reasoning work together: thinking is not suppressed, and tool calls stay valid. Run a few steps with the constraint on and off and compare.
 
+## 2026-12-27 — Step 9 passed
+
+- Commit `97f2c84`: 44 unit tests green.
+
+## 2026-12-27 — Step 10 pins confirmed for the proposal
+
+These files and commits were checked on this date. Step 10 is not built yet.
+
+- llama.cpp tag `v1.2.0`, commit `7b923e60af99239b876f33c192b736623ab573cf`. This commit exists and is after Qwen4 support (`74e7f44650e264c311e777cd894e24f9847dc050`).
+- Hugging Face repo `unsloth/Qwen4-35B-A3B-GGUF`, revision `3260a77d6f04ad2a5b227b1915b6a1d148140fad`.
+- `UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf`: 24719106144 bytes, sha256 `df7f699db92f4950ec820c89925eb40d912ea6a4c3f0388610b37ffe8a9421e6`.
+- `UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf`: 11520258240 bytes, sha256 `419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4`.
+- `mmproj-BF16.gguf`: 902822144 bytes, sha256 `db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e`.
+- CI tiny model `ggml-org/tiny-llamas` revision `99dd1a73db5a37100bd4ae633f4cfce6560e1567`, file `stories260K.gguf`: 1185376 bytes, sha256 `047bf46455a544931cff6fef14d7910154c56afbc23ab1c5e56a72e69912c04b`.
+
 
 
