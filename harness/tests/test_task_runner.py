@@ -144,6 +144,22 @@ class PathAndCapTests(unittest.TestCase):
         self.assertTrue(result.startswith("ERROR:"))
         self.assertFalse((self.outside / "pwn.txt").exists())
 
+    def test_dangling_symlink_write_blocked(self) -> None:
+        missing = self.outside / "missing-target.txt"
+        link = self.workspace / "dangle"
+        try:
+            os.symlink(missing, link)
+        except OSError:
+            self.skipTest("symlinks not available")
+        self.assertTrue(link.is_symlink())
+        self.assertFalse(missing.exists())
+        result = write_file(self.ctx, "dangle", "pwn")
+        self.assertTrue(result.startswith("ERROR:"))
+        self.assertFalse(missing.exists())
+        result = edit(self.ctx, "dangle", "a", "b")
+        self.assertTrue(result.startswith("ERROR:"))
+        self.assertFalse(missing.exists())
+
     def test_hal_edit_blocked(self) -> None:
         result = write_file(self.ctx, str(self.hal / "README.md"), "changed")
         self.assertTrue(result.startswith("ERROR:"))

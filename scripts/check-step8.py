@@ -29,6 +29,7 @@ from harness.sandbox import (
     reset_workspace_dir,
     run_pocket,
 )
+from harness.tools import ToolContext, read_file, write_file
 
 
 def fail(msg: str) -> None:
@@ -38,6 +39,17 @@ def fail(msg: str) -> None:
 
 def ok(msg: str) -> None:
     print(f"PASS: {msg}")
+
+
+def save_failed_build(out_dir: Path, name: str, full: bytes) -> None:
+    path = out_dir / name
+    path.write_bytes(full)
+    text = full.decode("utf-8", errors="replace")
+    lines = text.splitlines()
+    print(f"----- last 80 lines of full {name} -----")
+    for line in lines[-80:]:
+        print(line)
+    print(f"saved full output to {path}")
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -86,6 +98,59 @@ def main() -> None:
         delete_nofollow(workspace)
     reset_workspace_dir(workspace, template)
     chown_tree(workspace, uid, gid)
+
+    ctx = ToolContext(
+        repo_root=ROOT,
+        workspace=workspace,
+        hal_dir=ROOT / "hal",
+        runs_dir=runs_dir,
+        drop_user=True,
+        web_allowed=True,
+    )
+
+    secret = Path("/root/step8-root-only-secret")
+    secret.write_text("api-key-must-stay-hidden\n", encoding="utf-8")
+    os.chown(secret, 0, 0)
+    os.chmod(secret, 0o600)
+    if secret.read_text(encoding="utf-8") != "api-key-must-stay-hidden\n":
+        fail("root could not read the 0600 secret")
+    secret_result = read_file(ctx, str(secret))
+    print(secret_result)
+    if not secret_result.startswith("ERROR:"):
+        fail("read_file read a root-only 0600 file")
+    if "api-key-must-stay-hidden" in secret_result:
+        fail("read_file leaked the root-only secret")
+    ok("read_file cannot read a root-only 0600 file")
+
+    outside = Path("/opt/pocket-os/x")
+    if outside.exists() or outside.is_symlink():
+        fail("/opt/pocket-os/x already exists before the dangling symlink test")
+    dangle = workspace / "dangle"
+    if dangle.exists() or dangle.is_symlink():
+        dangle.unlink()
+    os.symlink(str(outside), dangle)
+    write_result = write_file(ctx, "dangle", "pwn")
+    print(write_result)
+    if not write_result.startswith("ERROR:"):
+        fail("write_file followed a dangling symlink")
+    if outside.exists() or outside.is_symlink():
+        fail("dangling symlink write created /opt/pocket-os/x")
+    ok("write_file refuses a dangling symlink to /opt/pocket-os/x")
+
+    code, output, _trunc = run_pocket(
+        ["bash", "--noprofile", "--norc", "-c", "id -G"],
+        cwd=workspace,
+        timeout=10,
+        env=allowlisted_env(),
+        drop_user=True,
+        web_allowed=True,
+        net_method="seccomp",
+    )
+    print(output)
+    groups = output.split()
+    if code != 0 or groups != [str(gid)]:
+        fail(f"id -G showed extra groups: {output!r}")
+    ok("bash id -G shows only pocket's group")
 
     # Env allow-list: a secret in the parent env must not reach pocket.
     os.environ["FAKE_API_KEY"] = "should-not-leak"
@@ -173,6 +238,7 @@ def main() -> None:
         delete_nofollow(workspace)
     reset_workspace_dir(workspace, template)
     chown_tree(workspace, uid, gid)
+    full_set: list[bytes] = []
     code, output, _trunc = run_pocket(
         ["idf.py", "set-target", "esp32s3"],
         cwd=workspace,
@@ -181,10 +247,13 @@ def main() -> None:
         drop_user=True,
         web_allowed=False,
         net_method="seccomp",
+        full_sink=full_set,
     )
     print(output)
     if code != 0:
+        save_failed_build(out_dir, "pocket-set-target.log", full_set[0] if full_set else b"")
         fail("pocket idf.py set-target failed")
+    full_build: list[bytes] = []
     code, output, _trunc = run_pocket(
         ["idf.py", "build"],
         cwd=workspace,
@@ -193,9 +262,11 @@ def main() -> None:
         drop_user=True,
         web_allowed=False,
         net_method="seccomp",
+        full_sink=full_build,
     )
     print(output)
     if code != 0 or "Project build complete" not in output:
+        save_failed_build(out_dir, "pocket-build.log", full_build[0] if full_build else b"")
         fail("pocket idf.py build failed")
     ok("idf.py build runs as pocket")
 

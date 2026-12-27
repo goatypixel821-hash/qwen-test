@@ -27,3 +27,6 @@ jobs:
 
       - name: Run task runner unit tests
         run: PYTHONPATH=. python3 -m unittest harness.tests.test_task_runner -v
+
+      - name: Run output cap unit tests
+        run: PYTHONPATH=. python3 -m unittest harness.tests.test_output_cap -v

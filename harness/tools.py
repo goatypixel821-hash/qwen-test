@@ -8,6 +8,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+import json
+import sys
+
 from harness.qemu_session import QemuSession, QemuSessionError
 from harness.sandbox import (
     OUTPUT_CAP,
@@ -17,9 +20,13 @@ from harness.sandbox import (
     kill_pocket_leftovers,
     pocket_available,
     pocket_ids,
+    cap_output,
     run_pocket,
     tree_sha256,
 )
+
+FILE_TIMEOUT = 30.0
+FILE_OUTPUT_CAP = 8 * 1024 * 1024
 
 LESSONS_WORD_CAP = 2000
 BASH_TIMEOUT = 30.0
@@ -164,44 +171,60 @@ def _after_tool(ctx: ToolContext) -> None:
 
 def _read_file(ctx: ToolContext, path: str) -> str:
     target = _resolve_read(ctx, path)
-    if not target.is_file():
-        raise ToolError(f"not a file: {path}")
-    return target.read_text(encoding="utf-8", errors="replace")
+    return _pocket_fs(ctx, ["read", str(target)])
 
 
 def _write_file(ctx: ToolContext, path: str, text: str) -> str:
     target = _resolve_write(ctx, path)
+    _refuse_final_symlink(target)
     _check_lessons_cap(ctx, target, text)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    _assert_inside_workspace(ctx, target.parent)
-    target.write_text(text, encoding="utf-8")
+    _pocket_fs(ctx, ["write", str(target)], stdin_text=text)
     _chown_if_needed(ctx, target)
     return f"wrote {target.relative_to(ctx.workspace.resolve())}"
 
 
 def _edit(ctx: ToolContext, path: str, old: str, new: str) -> str:
     target = _resolve_write(ctx, path)
-    if not target.is_file():
-        raise ToolError(f"not a file: {path}")
-    text = target.read_text(encoding="utf-8")
-    count = text.count(old)
-    if count == 0:
-        raise ToolError("old text not found")
-    if count > 1:
-        raise ToolError("old text appears more than once")
-    updated = text.replace(old, new, 1)
-    _check_lessons_cap(ctx, target, updated)
-    target.write_text(updated, encoding="utf-8")
+    _refuse_final_symlink(target)
+    _pocket_fs(
+        ctx,
+        ["edit", str(target)],
+        stdin_text=json.dumps({"old": old, "new": new}),
+    )
     _chown_if_needed(ctx, target)
     return f"edited {target.relative_to(ctx.workspace.resolve())}"
 
 
 def _list_dir(ctx: ToolContext, path: str) -> str:
     target = _resolve_read(ctx, path)
-    if not target.is_dir():
-        raise ToolError(f"not a directory: {path}")
-    names = sorted(child.name for child in target.iterdir())
-    return "\n".join(names)
+    return _pocket_fs(ctx, ["list", str(target)])
+
+
+def _pocket_fs(ctx: ToolContext, args: list[str], stdin_text: str | None = None) -> str:
+    code, output, truncated = run_pocket(
+        [sys.executable, "-m", "harness.pocket_fs", *args],
+        cwd=ctx.workspace,
+        timeout=FILE_TIMEOUT,
+        env=_tool_env(ctx),
+        drop_user=ctx.drop_user,
+        web_allowed=ctx.web_allowed,
+        net_method=ctx.net_method,
+        output_cap=FILE_OUTPUT_CAP,
+        stdin_text=stdin_text,
+    )
+    if truncated:
+        raise ToolError("file tool output truncated")
+    if code != 0:
+        raise ToolError(output.strip() or f"pocket_fs exit {code}")
+    return output
+
+
+def _refuse_final_symlink(path: Path) -> None:
+    try:
+        if path.is_symlink():
+            raise ToolError(f"refusing symlink path {path}")
+    except OSError as exc:
+        raise ToolError(str(exc)) from exc
 
 
 def _bash(ctx: ToolContext, command: str) -> str:
@@ -398,8 +421,9 @@ def _send_serial(ctx: ToolContext, line: str) -> str:
     mark = ctx.model_session.send_serial(line)
     time.sleep(0.2)
     text = ctx.model_session.read_serial_since(mark)
-    if len(text.encode("utf-8")) > OUTPUT_CAP:
-        return text.encode("utf-8")[:OUTPUT_CAP].decode("utf-8", errors="replace") + "\n[truncated]"
+    capped, truncated = cap_output(text.encode("utf-8"), OUTPUT_CAP)
+    if truncated:
+        return capped
     return text
 
 
@@ -466,6 +490,8 @@ def _resolve_write(ctx: ToolContext, path: str) -> Path:
     if _is_under(candidate, ctx.hal_dir):
         raise ToolError("hal/ edits are blocked")
     _refuse_exam(ctx, candidate)
+    if target.is_symlink():
+        raise ToolError(f"refusing symlink path {target}")
     if not target.exists():
         return resolved_parent / target.name
     return candidate

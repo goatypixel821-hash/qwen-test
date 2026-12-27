@@ -15,7 +15,9 @@ from pathlib import Path
 
 POCKET_USER = "pocket"
 POCKET_HOME = "/home/pocket"
-OUTPUT_CAP = 64 * 1024
+HEAD_CAP = 8 * 1024
+TAIL_CAP = 56 * 1024
+OUTPUT_CAP = HEAD_CAP + TAIL_CAP
 SECRET_MARKERS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL")
 ALLOW_ENV_KEYS = (
     "PATH",
@@ -323,6 +325,8 @@ def run_pocket(
     net_method: str = "seccomp",
     output_cap: int = OUTPUT_CAP,
     shell: bool = False,
+    stdin_text: str | None = None,
+    full_sink: list[bytes] | None = None,
 ) -> tuple[int, str, bool]:
     if env is None:
         env = allowlisted_env()
@@ -366,23 +370,34 @@ def run_pocket(
         helper,
         cwd=str(cwd_path),
         env=env,
+        stdin=subprocess.PIPE if stdin_text is not None else None,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         start_new_session=True,
     )
     try:
-        raw, _ = proc.communicate(timeout=timeout)
+        payload = None if stdin_text is None else stdin_text.encode("utf-8")
+        raw, _ = proc.communicate(input=payload, timeout=timeout)
     except subprocess.TimeoutExpired:
         kill_process_group(proc.pid)
         raw, _ = proc.communicate(timeout=5)
-        text, truncated = _cap_output(raw or b"", output_cap)
+        if full_sink is not None:
+            full_sink.append(raw or b"")
+        text, truncated = cap_output(raw or b"", output_cap)
         raise SandboxError(f"timeout after {timeout}s\n{text}") from None
-    text, truncated = _cap_output(raw or b"", output_cap)
+    if full_sink is not None:
+        full_sink.append(raw or b"")
+    text, truncated = cap_output(raw or b"", output_cap)
     _ = started
     return int(proc.returncode or 0), text, truncated
 
 
-def _cap_output(raw: bytes, cap: int) -> tuple[str, bool]:
-    truncated = len(raw) > cap
-    data = raw[:cap]
-    return data.decode("utf-8", errors="replace"), truncated
+def cap_output(raw: bytes, cap: int = OUTPUT_CAP) -> tuple[str, bool]:
+    if len(raw) <= cap:
+        return raw.decode("utf-8", errors="replace"), False
+    head_n = min(HEAD_CAP, cap)
+    tail_n = max(cap - head_n, 0)
+    cut = len(raw) - head_n - tail_n
+    marker = f"\n... [{cut} bytes cut] ...\n".encode("utf-8")
+    data = raw[:head_n] + marker + (raw[-tail_n:] if tail_n else b"")
+    return data.decode("utf-8", errors="replace"), True
