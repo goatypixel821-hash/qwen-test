@@ -197,5 +197,16 @@ These tags were confirmed to exist on this date. Later image builds must use the
 
 - Commit `6595ed3`: image workflow checks all green.
 
+## 2026-12-26 — Step 9 agent loop
+
+- The agent loop builds a prompt, calls the model, parses one JSON tool call, runs it through the task runner, and logs the step. The model still cannot mark a task done. Only `claim_done` plus the runner's tests can do that.
+- Thinking models: the llama.cpp client uses `reasoning_content` when the server sends it, otherwise it strips `<think>...</think>`. Reasoning is stored as a blob. Only the answer is parsed. The client also sends a JSON-schema `response_format` so the server can only emit a valid tool call. The parser and one-retry rule stay as a backstop. `config_json` records whether constrained output was on.
+- Tool results fed back to the model are capped at 8 KiB: head 2 KiB + tail 6 KiB, with a cut marker. The full tool output stays in the log.
+- Token counting for the 70% compaction threshold: the script model uses chars/4. The llama.cpp client uses `prompt_tokens` from the last reply plus a chars/4 estimate for new messages. The first llama.cpp call uses chars/4.
+- Each model call has `max_tokens` and an HTTP timeout. Tool timeouts are clipped to the time left before `hour_cap`.
+- `config_json` also stores the sha256 of the full system prompt, loop-detector N/M/K, the compaction threshold, and the feedback cap.
+- The system prompt names `/opt/pocket-os/docs/INDEX.md` and `docs_search`, and lists the serial contract: `READY`, `ping -> OK pong`, `tap X Y -> OK tap X Y`.
+- The llama.cpp HTTP client is written in this step and is not started until a GPU exists. Script-model unit tests run in `test-harness.yml`.
+
 
 

@@ -30,3 +30,6 @@ jobs:
 
       - name: Run output cap unit tests
         run: PYTHONPATH=. python3 -m unittest harness.tests.test_output_cap -v
+
+      - name: Run agent loop unit tests
+        run: PYTHONPATH=. python3 -m unittest harness.tests.test_agent_loop -v

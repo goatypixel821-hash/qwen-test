@@ -36,6 +36,12 @@ TEST_TIMEOUT = 300.0
 LOOK_READY_TIMEOUT = 60.0
 
 
+def tool_timeout(ctx: ToolContext, default: float) -> float:
+    if ctx.timeout_budget_s is None:
+        return default
+    return max(0.05, min(float(default), float(ctx.timeout_budget_s)))
+
+
 class ToolError(RuntimeError):
     pass
 
@@ -58,6 +64,7 @@ class ToolContext:
     keep_pids: set[int] = field(default_factory=set)
     fake_build: Callable[[], tuple[bool, int, str]] | None = None
     fake_tests: Callable[[str], tuple[bool, str]] | None = None
+    timeout_budget_s: float | None = None
 
     def __post_init__(self) -> None:
         self.repo_root = Path(self.repo_root).resolve()
@@ -204,7 +211,7 @@ def _pocket_fs(ctx: ToolContext, args: list[str], stdin_text: str | None = None)
     code, output, truncated = run_pocket(
         [sys.executable, "-m", "harness.pocket_fs", *args],
         cwd=ctx.workspace,
-        timeout=FILE_TIMEOUT,
+        timeout=tool_timeout(ctx, FILE_TIMEOUT),
         env=_tool_env(ctx),
         drop_user=ctx.drop_user,
         web_allowed=ctx.web_allowed,
@@ -231,7 +238,7 @@ def _bash(ctx: ToolContext, command: str) -> str:
     code, output, truncated = run_pocket(
         command,
         cwd=ctx.workspace,
-        timeout=BASH_TIMEOUT,
+        timeout=tool_timeout(ctx, BASH_TIMEOUT),
         env=_tool_env(ctx),
         drop_user=ctx.drop_user,
         web_allowed=ctx.web_allowed,
@@ -248,7 +255,7 @@ def _docs_search(ctx: ToolContext, pattern: str) -> str:
     code, output, truncated = run_pocket(
         ["docs-search", pattern],
         cwd=ctx.workspace,
-        timeout=DOCS_TIMEOUT,
+        timeout=tool_timeout(ctx, DOCS_TIMEOUT),
         env=_tool_env(ctx),
         drop_user=ctx.drop_user,
         web_allowed=ctx.web_allowed,
@@ -286,7 +293,7 @@ def _idf_build(ctx: ToolContext) -> tuple[bool, int, str, str]:
     set_code, set_out, _set_trunc = run_pocket(
         ["idf.py", "set-target", "esp32s3"],
         cwd=ctx.workspace,
-        timeout=BUILD_TIMEOUT,
+        timeout=tool_timeout(ctx, BUILD_TIMEOUT),
         env=env,
         drop_user=ctx.drop_user,
         web_allowed=ctx.web_allowed,
@@ -295,7 +302,7 @@ def _idf_build(ctx: ToolContext) -> tuple[bool, int, str, str]:
     code, output, _truncated = run_pocket(
         ["idf.py", "build"],
         cwd=ctx.workspace,
-        timeout=BUILD_TIMEOUT,
+        timeout=tool_timeout(ctx, BUILD_TIMEOUT),
         env=env,
         drop_user=ctx.drop_user,
         web_allowed=ctx.web_allowed,
@@ -374,7 +381,7 @@ def _exec_task_tests(ctx: ToolContext, task_id: str) -> tuple[bool, str]:
                 str(pocket_work),
             ],
             cwd=ctx.workspace,
-            timeout=TEST_TIMEOUT,
+            timeout=tool_timeout(ctx, TEST_TIMEOUT),
             env=_tool_env(ctx),
             drop_user=ctx.drop_user,
             web_allowed=ctx.web_allowed,
@@ -451,7 +458,7 @@ def _ensure_model_session(ctx: ToolContext) -> None:
         enable_nic=ctx.web_allowed,
     )
     session.start()
-    session.wait_for("READY", timeout=LOOK_READY_TIMEOUT, since=0)
+    session.wait_for("READY", timeout=tool_timeout(ctx, LOOK_READY_TIMEOUT), since=0)
     ctx.model_session = session
     ctx.model_session_dir = work
     if session.qemu_pid is not None:

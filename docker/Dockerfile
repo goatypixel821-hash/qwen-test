@@ -113,9 +113,12 @@ RUN test -f /opt/pocket-os/harness/logger.py \
     && test -f /opt/pocket-os/harness/qemu_session.py \
     && test -f /opt/pocket-os/harness/task_runner.py \
     && test -f /opt/pocket-os/harness/tools.py \
+    && test -f /opt/pocket-os/harness/agent_loop.py \
+    && test -f /opt/pocket-os/harness/model.py \
+    && test -f /opt/pocket-os/harness/prompt.py \
     && test -f /opt/pocket-os/specs/tasks.json \
     && test -f /opt/pocket-os/templates/qemu-hello/main/main.c \
-    && python3 -c "import harness.logger, harness.export_runs, harness.qemu_session, harness.task_runner, harness.tools, harness.script_model, harness.sandbox" \
+    && python3 -c "import harness.logger, harness.export_runs, harness.qemu_session, harness.task_runner, harness.tools, harness.script_model, harness.sandbox, harness.agent_loop, harness.model, harness.prompt" \
     && chown -R root:root /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal \
     && chmod -R a-w /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal \
     && chmod -R a+rX /opt/pocket-os/harness /opt/pocket-os/specs /opt/pocket-os/templates /opt/pocket-os/hal
