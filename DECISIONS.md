@@ -236,5 +236,9 @@ These files and commits were checked on this date. Step 10 is not built yet.
 - `scripts/download-qwen4.sh` resumes partial downloads and checks size plus sha256 after each file. Model weights stay out of git and out of the image.
 - Check 11 starts the CPU server on the tiny `stories260K` model, runs one plain completion and one json_schema tool call, and checks that `pocket` cannot reach the server. GitHub has no GPU, so this check does not load Qwen4.
 
+## 2026-12-27 — Step 10 passed
+
+- Commit `0da57a8`: image workflow all 11 checks green.
+
 
 
